@@ -197,6 +197,68 @@ Field notes:
 
 ## 7. Other Endpoints Observed
 
+### POST list club series
+
+```
+POST https://api.sailsys.com.au/api/v1/series/all
+```
+
+Note: a `POST` (not `GET`) because the filter payload is too rich for query
+params. Backs the Angular `/club/{clubId}/series/list` page.
+
+**Request body:**
+```json
+{
+  "pageNumber": 0,
+  "totalItemsCount": 0,
+  "hasNextPage": true,
+  "name": "",
+  "clubId": "23",
+  "states": [0, 1, 2]
+}
+```
+
+Field notes:
+- `clubId` is a **string** here (SailSys quirk), even though most other
+  references to club IDs are integers.
+- `states`: filters by series status — `0` = upcoming, `1` = active,
+  `2` = completed. Pass `[0,1,2]` to get everything.
+- `name`: substring filter; empty string returns all.
+
+**Response:** standard envelope wrapping a paged container:
+
+```json
+{
+  "data": {
+    "items": [
+      {
+        "id": 5699,
+        "name": "Test Jinx Series",
+        "status": 1,
+        "racesCount": 3,
+        "divisionsCount": 1,
+        "subSeriesCount": 0,
+        "club": { "id": 23, "shortName": "MYC", "longName": "Manly Yacht Club" },
+        "defaultHandicap": 15,
+        "isLegacyEvent": false,
+        "complianceEnabled": false,
+        ...
+      }
+    ],
+    "hasNextPage": false,
+    "pageSize": 20,
+    "pageNumber": 0,
+    "totalItemsCount": 12
+  },
+  "result": "success",
+  "httpCode": 200
+}
+```
+
+Each item carries `id` and `name` (sufficient to drive subsequent
+`/series/{seriesId}/entries` calls), plus counts and the embedded `club`
+summary.
+
 ### GET current user
 
 ```
@@ -229,13 +291,58 @@ Returns per-boat start time data for a pursuit race. Each item includes:
 
 Note: the `offset` field is a human-readable string, not a clean numeric. Parse with care.
 
+### GET races in a series
+
+```
+GET https://api.sailsys.com.au/api/v1/series/{seriesId}/races
+```
+
+Returns `data` as a bare JSON array of race summaries — no envelope pagination.
+Each entry includes:
+
+- `id` — integer raceId (used for all per-race endpoints below)
+- `number`, `name` (e.g. `"Race  1"`)
+- `date` — ISO datetime (midnight at race date)
+- `seriesId`, `subSeriesIds[]`
+- `divisionTiming[]` — `[{id, name, startTimeLocal, timeZoneId}]`
+
 ### GET race status
 
 ```
 GET https://api.sailsys.com.au/api/v1/races/{raceId}/status
 ```
 
-Returns race metadata including `status`, `entriesCount`, `handicapAndStartTimeStatus`.
+Returns rich per-race metadata. Key fields and their observed state machines:
+
+| Field | Values | Meaning |
+|---|---|---|
+| `raceEntrantVisibility` | `0`, `1` | 0 = draft, 1 = entrants list published |
+| `handicapAndStartTimeProcessingStatus` | `0`, `1`, `2` | 0 = pending, 1 = processing, 2 = processed |
+| `handicapAndStartTimeVisibility` | `0`, `1` | 0 = draft, 1 = start sheet published |
+| `handicapAndStartTimeStatus` | `0`, `1`, `2` | 0 = initial, 1 = published, 2 = processed but unpublished |
+| `entriesCount`, `pendingEntriesCount` | int | total entries / those awaiting RO approval |
+| `startersCount`, `finishersCount` | int | filled in once results entered |
+| `resultStatus` | int | 0 = no results |
+| `handicappings[]` | array | list of handicap definitions used by this race |
+| `divisionTiming[]` | array | per-division `{startTimeLocal, startTimeUtc, courseLength, isAbandoned, isShortened}` |
+
+### GET race entrants
+
+```
+GET https://api.sailsys.com.au/api/v1/races/{raceId}/entrants
+```
+
+Returns `data` as a bare JSON array. Each entrant has:
+
+- `id` — entry id (often equals `boat.id` but not guaranteed)
+- `boat` — `{id, name, sailNumber, make, model, club, country, ...}`
+- `skipper.profile` — `{userId, firstname, surname, email, ...}`
+- `division` — `{id, name, defaultHandicap, divisionType, spinnakerType}`
+- `handicap.currentHandicaps[]` — array of `{definition, id, boatId, value, ...}` — the live TCFs
+- `startTimeLocal`, `finishTimeLocal`, `elapsedTime` — null until processed
+- `entryStatus` — int (observed: 0 for normal entries)
+- `seriesCasualEntry`, `nonSpinnaker`, `protest`, `boatCrewInfoComplete` — booleans
+- `penalties[]`, `crew[]`, `subSeries[]` — arrays
 
 ### GET races list
 
