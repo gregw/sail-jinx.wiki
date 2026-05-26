@@ -176,20 +176,27 @@ PUT https://api.sailsys.com.au/api/v1/series/{seriesId}/entries/{boatId}/handica
 [
   {
     "createdFromId": null,
-    "definitionId": 5,
-    "value": 1.0201,
-    "spinnakerType": 3,
+    "definitionId": 15,
+    "value": 1.0100,
+    "spinnakerType": 1,
     "appliesFrom": null
   }
 ]
 ```
 
 Field notes:
-- `definitionId`: always `5` for PHS at MYC
-- `value`: the new TCF as a decimal (e.g. `1.0201`)
-- `spinnakerType`: `3` = both spinnaker and non-spinnaker; `1` = spinnaker only; use `3` for pursuit races where division handles spinnaker config
-- `createdFromId`: null (not copying from another handicap)
-- `appliesFrom`: null (effective immediately)
+- `definitionId`: the handicap definition id — `5` for PHS at MYC, `15` for MYC TCF.
+- `value`: the new TCF as a decimal (e.g. `1.0100`).
+- `spinnakerType`: **must match the existing handicap row** for the
+  (boat, definition) pair. Read it from
+  `handicap.currentHandicaps[i].spinnakerType` in the entrants payload —
+  don't guess. The MYC TCF row uses `1`; the PHS row may use a different
+  value depending on division config.
+  - SailSys returns a misleading 400 if `spinnakerType` doesn't match:
+    `"Handicaps should be greater than 0, please try again."` — actually
+    meaning "no row matched (definitionId, spinnakerType)".
+- `createdFromId`: null (not copying from another handicap).
+- `appliesFrom`: null (effective immediately).
 
 **Response:** Full entry detail object under `data`, including `boatHandicaps[].value` confirming the written value. Use this for read-back verification.
 
@@ -376,6 +383,37 @@ Sets start times and course configuration per division. Request body is an array
 ```
 
 Both local and UTC times are required. `raceType: 0` = pursuit.
+
+A successful PUT triggers SailSys-side start-time processing. The
+`handicapAndStartTimeProcessingStatus` field on `/races/{raceId}/status`
+transitions `0 → 1 → 2` (pending → processing → processed) — typically
+under a second. Poll status until it leaves `1` before refetching entrants
+(their `startTimeLocal` values will have changed).
+
+Patch flow: GET status → mutate `divisionTiming[i].courseLength` → PUT the
+whole array back. Other fields (`startTimeLocal`, `startTimeUtc`, `raceType`,
+flags) must be preserved verbatim or SailSys will reject the request.
+
+### PUT race entrants visibility
+
+```
+PUT https://api.sailsys.com.au/api/v1/races/{raceId}/entrants/visibility/{0|1}
+```
+
+Empty body. `1` publishes the entrants list, `0` reverts to draft. Toggles
+the `raceEntrantVisibility` field on the status payload. Response is the
+full race object envelope.
+
+### PUT race start sheet visibility
+
+```
+PUT https://api.sailsys.com.au/api/v1/races/{raceId}/handicaps/visibility/{0|1}
+```
+
+Empty body. `1` publishes the start sheet (TCFs + start times), `0` reverts
+to draft. Toggles `handicapAndStartTimeVisibility`. Only meaningful after
+processing has produced start times — publishing before processing is a
+SailSys-side configuration mistake, not enforced by the API.
 
 ---
 
