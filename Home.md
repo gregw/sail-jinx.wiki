@@ -9,4 +9,4 @@ The primary use case is the **MYC Twilight Series** at [Manly Yacht Club](myc.or
 Rather than poison the common handicap pool with punitive PHS setting, this system takes these handicaps out and handles them separately.
 
 **Why "SailJinx"?**
-A jinx is bad luck visited upon the undeserving by forces beyond their control - which is, almost universally, how sailors describe their handicap. SailJinx embraces that honestly: it manages your pursuit race handicaps, publishes your start times, and makes sure someone different gets to feel jinxed each week.
+A jinx is bad luck visited upon the undeserving by forces beyond their control - which is, almost universally, how sailors describe their handicap.
