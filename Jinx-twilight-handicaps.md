@@ -1,12 +1,11 @@
-# Pure Pursuit Handicap Algorithm
 
-*A self-correcting handicap system for pure pursuit race series.*
+Jinx is a *self-correcting deliberately punetive handicap system for pure pursuit race series.*
 
 ---
 
-## 1. Handicap summary
+## 1. Jinx summary
 
-Twilight races are pure pursuit starts: the slower boats start earlier, the faster boats start later, then whoever crosses the finish line first wins. There is no
+Intended for races that are pure pursuit format: the slower boats start earlier, the faster boats start later, then whoever crosses the finish line first wins. There is no
 time correction factor applied to the results.
 
 After each race, a boat's handicap is adjusted to achieve the effect on their next starting time as follows:
