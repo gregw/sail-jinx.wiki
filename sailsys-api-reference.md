@@ -415,6 +415,155 @@ to draft. Toggles `handicapAndStartTimeVisibility`. Only meaningful after
 processing has produced start times — publishing before processing is a
 SailSys-side configuration mistake, not enforced by the API.
 
+### GET division penalties
+
+```
+GET https://api.sailsys.com.au/api/v1/divisions/{divisionId}/penalties?type=undefined
+```
+
+Catalogue of penalty definitions valid for the division. Each entry has:
+`id`, `definitionId`, `definitionShortName` (`DNC`/`DNF`/`DNS`/`DSQ`/`OCS`/
+`RET`/`ABD`), `definitionName`, `definitionDescription`, `value`, `base`,
+`type`, `valueType`, `customPenalty`, `averagePoints`, `handicapId`.
+
+When attaching a penalty to a finisher entry (see below), include the
+**whole** object verbatim — SailSys rejects partially-populated stubs.
+
+### GET race starters / finishers
+
+```
+GET https://api.sailsys.com.au/api/v1/races/{raceId}/results/starters
+GET https://api.sailsys.com.au/api/v1/races/{raceId}/results/finishers
+```
+
+Both return the same array shape: every entered boat with its skipper, boat,
+division, `startTimeOffset`, `startTimeLocal`, `startedRace` (boolean),
+`finishTime`, `finishDate`, `penalties[]`, `protest`, `boatCrewInfoComplete`,
+`crew[]`. The two endpoints are interchangeable for read-only consumers —
+fetch either and you have the full per-boat state. Use `/finishers` if you
+need a template for a results PUT below; it carries the same shape needed by
+both PUTs.
+
+### PUT race starters / finishers
+
+```
+PUT https://api.sailsys.com.au/api/v1/races/{raceId}/results/starters?token={N}
+PUT https://api.sailsys.com.au/api/v1/races/{raceId}/results/finishers?token={N+1}
+```
+
+Body for both: the full results array (echoed back from the GET above) with
+the desired mutations:
+
+- **Starters PUT** sets `startedRace` per boat (true = boat crossed the line,
+  false = DNC/DNS/duty).
+- **Finishers PUT** sets `finishTime` (ISO local, e.g.
+  `"2026-05-26T18:31:00.000"`), `finishDate` (race date at midnight, e.g.
+  `"2026-05-26T00:00:00.000"`), and `penalties[]` (array of full penalty
+  objects taken from the division catalogue). Multiple penalties per boat
+  are supported — observed in HAR a boat with both `OCS` and `DNF`.
+
+**Save token chain.** The starting `token` is `resultSaveToken` from
+`/races/{raceId}/status`. Each successful PUT returns a fresh race object
+whose `resultSaveToken` is the value to use for the next PUT in the chain.
+A stale token returns an error. The expected pattern is:
+
+1. GET status → `saveToken = resultSaveToken` (e.g. `0`).
+2. PUT starters with `?token=0` → response carries `resultSaveToken: 1`.
+3. PUT finishers with `?token=1` → response carries `resultSaveToken: 2`.
+
+Apply the standard 200–500 ms gap between the two PUTs (see §8).
+
+**AVG and other non-SailSys flags.** SailSys has no `AVG` penalty — that's a
+series-scoring concept handled at the pointscore layer. Duty boats are
+pushed as `startedRace=false` with an empty `penalties[]`; Jinx awards them
+the series average separately. If your client tracks flags that have no
+matching `definitionShortName` in the division catalogue, drop them silently.
+
+### GET computed results
+
+```
+GET https://api.sailsys.com.au/api/v1/races/{raceId}/results
+```
+
+The SailSys-computed view of the race — the results UI's data source. Top
+level carries race metadata; `competitors[]` is the per-division grouping,
+each with `items[]` (one per boat) including:
+
+- `boat`, `skipper`, `division` — identity (same shape as elsewhere)
+- `startTimeLocal`, `finishTimeLocal`, `elapsedTime` — pretty-formatted
+  `HH:MM` / `HH:MM:SS` strings
+- `penalties[]` — authoritative penalty list (same shape as in the
+  finishers PUT)
+- `calculations[]` — one entry per handicap definition. `calculations[0]`
+  is the primary (MYC TCF for our club). Each entry has:
+  - `handicapDefinitionId` (e.g. `15` = MYC TCF) and `handicapCreatedFrom`
+    (the TCF value used for the calc)
+  - `correctedTime` (when the handicap produces one)
+  - `placings[]` with `place` (int), `placingText` (display string),
+    `points` (number or null when no pointscore is configured),
+    `averagePoints` (bool), `subSeriesId`, `isCasualEntry`
+
+Only trust these values when the race status reports
+`requiresResultCalculation=false` (otherwise they reflect the previous
+finishers PUT, not the current one).
+
+### GET results check / recalculate
+
+```
+GET https://api.sailsys.com.au/api/v1/races/{raceId}/results/check
+```
+
+Triggers a server-side recalculation pass for the race. Returns the race
+status object. Callers should poll `/races/{raceId}/status` until
+`requiresResultCalculation` flips to `false` before reading
+`/races/{raceId}/results`.
+
+### PUT results visibility
+
+```
+PUT https://api.sailsys.com.au/api/v1/races/{raceId}/results/status/{0|1|2}?notify=false
+```
+
+Empty body. The `{N}` in the path is a user-visible state, not the raw
+`resultStatus` field on the race object:
+
+| URL `N` | Meaning   | Resulting `resultStatus` |
+|---------|-----------|--------------------------|
+| `0`     | Hidden    | `2` (Hidden, processed)  |
+| `1`     | Provisional | `3`                    |
+| `2`     | Final     | `4`                      |
+
+`notify=false` suppresses the email-to-skippers side effect.
+
+**Workflow.** A typical RO sequence is:
+1. SAVE captures times → starters/finishers PUT (see above) leaves the race
+   in `resultStatus=2`, `requiresResultCalculation=true`.
+2. `GET /results/check` kicks off the recalc; poll status until
+   `requiresResultCalculation=false`.
+3. `PUT /results/status/1` to publish provisionally.
+4. After review, `PUT /results/status/2` to publish as final.
+5. To amend after Final: `PUT /results/status/0` (back to Hidden), edit, PUT
+   finishers again (with bumped `resultSaveToken`), recalc, re-promote.
+
+### resultStatus field — observed values
+
+Captured from HAR transitions:
+
+| Value | Meaning                                              |
+|-------|------------------------------------------------------|
+| `0`   | Never had results (initial / fresh race)             |
+| `1`   | Pending recalc (transient between finishers PUT and  |
+|       | calc completion)                                      |
+| `2`   | Hidden, calc complete                                |
+| `3`   | Provisional, published                               |
+| `4`   | Final, published                                     |
+
+Treat `requiresResultCalculation` as the source of truth for "are the
+computed numbers up to date" — `resultStatus` alone can be `2` either
+because the race was never published or because it was reverted from a
+published state, and you can't tell from `resultStatus` alone whether the
+finisher data has been recalculated since the last PUT.
+
 ---
 
 ## 8. Java Implementation Notes
