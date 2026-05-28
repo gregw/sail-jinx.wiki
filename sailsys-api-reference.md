@@ -473,11 +473,32 @@ A stale token returns an error. The expected pattern is:
 
 Apply the standard 200–500 ms gap between the two PUTs (see §8).
 
-**AVG and other non-SailSys flags.** SailSys has no `AVG` penalty — that's a
-series-scoring concept handled at the pointscore layer. Duty boats are
-pushed as `startedRace=false` with an empty `penalties[]`; Jinx awards them
-the series average separately. If your client tracks flags that have no
-matching `definitionShortName` in the division catalogue, drop them silently.
+**AVG (duty boat / give average points).** SailSys has no `AVG` entry in
+the division penalty catalogue — instead, the "give this boat average
+points" case is represented by a special single-field penalty stub:
+```json
+{"averagePoints": true}
+```
+No `definitionId`, no `definitionShortName`, no `value` — just that one
+key. SailSys accepts it on PUT and echoes it back on GET. The duty boat is
+pushed as `startedRace=false` + `penalties=[{"averagePoints": true}]`. On
+read, any finisher entry whose `penalties[]` contains an `averagePoints:
+true` element is the duty boat — clients should treat it as such (set
+their dutyBoatId).
+
+Multiple penalties per boat are supported (HAR-11 shows one boat carrying
+ABD/DNC/DNF/DNS/DSQ/OCS/RET simultaneously).
+
+For unknown short-names with no matching `definitionShortName` in the
+division catalogue, drop them silently.
+
+### GET race results (per-boat starters/finishers)
+
+Use `/results/starters` as the canonical full-fleet template — it returns
+every entered boat with its current `startedRace` / `finishTime` /
+`penalties` state. `/results/finishers` returns an empty array when no
+boat has a finish time (e.g. after a complete wipe), so it's unreliable as
+a template source.
 
 ### GET computed results
 
