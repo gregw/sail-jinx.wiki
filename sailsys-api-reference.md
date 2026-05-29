@@ -331,7 +331,9 @@ Returns rich per-race metadata. Key fields and their observed state machines:
 | `startersCount`, `finishersCount` | int | filled in once results entered |
 | `resultStatus` | int | 0 = no results |
 | `handicappings[]` | array | list of handicap definitions used by this race |
-| `divisionTiming[]` | array | per-division `{startTimeLocal, startTimeUtc, courseLength, isAbandoned, isShortened}` |
+| `divisionTiming[]` | array | per-division `{startTimeLocal, startTimeUtc, courseLength, raceType, isAbandoned, isShortened}` |
+| `raceType` (top-level) | `0`, `1` | **0 = Fleet, 1 = Pursuit.** The authoritative race-type discriminator. Verified across HAR captures of races whose SailSys-UI labels were known. |
+| `offsetPursuitRace` | bool | True for the "offset pursuit" variant. Independent of `raceType` (was observed `false` on a Pursuit race that had `raceType=1`). |
 
 ### GET race entrants
 
@@ -382,7 +384,10 @@ Sets start times and course configuration per division. Request body is an array
 ]
 ```
 
-Both local and UTC times are required. `raceType: 0` = pursuit.
+Both local and UTC times are required. The `raceType` field in `divisionTiming[]`
+has been observed to be **always `0`**, regardless of whether the race is
+Pursuit or Fleet — it is NOT a useful discriminator. Use the **top-level**
+`raceType` from the race status response instead (0 = Fleet, 1 = Pursuit).
 
 A successful PUT triggers SailSys-side start-time processing. The
 `handicapAndStartTimeProcessingStatus` field on `/races/{raceId}/status`
