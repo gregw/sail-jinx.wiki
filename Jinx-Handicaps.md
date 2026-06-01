@@ -1,5 +1,5 @@
 
-Jinx is a *self-correcting deliberately punetive handicap system for pure pursuit race series.*
+Jinx is a *self-correcting deliberately punitive handicap system for pure pursuit race series.*
 
 ---
 
@@ -12,7 +12,7 @@ After each race, a boat's handicap is adjusted to achieve the effect on their ne
 
  - **Top finishers receive fixed time penalties** by place. For example: 5 minutes for first, 4 for second, 3 for third, 2 for fourth, 1 for fifth. This is added to their next start time.
 
- - **All starters receive a variable time bonus** equal to the total time penalties given (e.g. 5+4+3+2+1), distributed so that slower boats get a larger share, especially in longer races.
+ - **The penalty pool is redistributed across the rest of the fleet**, weighted by each boat's gap from the winner (close-behind boats get tiny shares; the back of the fleet gets the most). The winner's own share of the pool depends on race length: it ramps from half of an even share (short race) down to zero (race at or over the ideal length) — the long race itself has already absorbed the penalty, so no give-back is needed.
 
  - **Fleet adjusted for the earliest starter** so that the slowest boat starts exactly on the earliest allowed start time.
 
@@ -22,7 +22,7 @@ After each race, a boat's handicap is adjusted to achieve the effect on their ne
 
 ### 2.1 Time Correction Factors.
 A boat's handicap is not recorded, maintained or calculated directly as a start time. Instead, all boats are assigned a **TCF** (Time Correction Factor) which can be applied to races of any duration. Thus any fixed time penalties must be back
-calculated to a TCF delta based on either the actual race duration or the expected duraction of the next race. 
+calculated to a TCF delta based on either the actual race duration or the expected duration of the next race. 
 
 ### 2.2 Expected race duration.
 A minute change to a start time is much more significant for a short race vs a long race.   Thus the algorithm must need to know the estimated duration of the next race in the series.    This may depend on multiple factors: available daylight; max allowed race duration; selected course length; weather; the types of boats that come on the day.  
@@ -56,7 +56,7 @@ For each race the Handicapper provides:
 | Parameter | Default | Meaning |
 |---|---|---|
 | `penaltyList` | `[5, 4, 3, 2, 1]` | Fixed time penalties in minutes for 1st, 2nd, 3rd... place. Configurable, e.g. `[3, 2, 1]` or `[6, 4, 2]`. |
-| `idealRaceLength` | `90 minutes` | The race length at which reward weighting is halfway between even and fully elapsed-time-weighted. Set this to roughly your expected typical race length for the season. |
+| `idealRaceLength` | `90 minutes` | The cross-over race length for the winner's share of the redistribution: at or above this median elapsed the winner gets no give-back; well below it the winner gets up to half of an even share. Also drives the `γ` exponent that shapes how the rest of the pool is spread across non-winners by gap. Set roughly to your expected typical race length for the season. |
 | `dnfAllowance` | `5 minutes` | Added to the longest finisher's elapsed time to produce an effective elapsed time for DNF and RET boats. |
 
 
@@ -96,12 +96,111 @@ Before allocating adjustments, assign an effective elapsed time to every partici
 
 | Status | Effective elapsed time |
 |---|---|
-| **Finished** | Actual elapsed time. |
+| **Finished** | `handicap_elapsed_time` per §5.1. |
 | **DNF / RET** | Elapsed time of the slowest finisher plus `dnfAllowance`. |
 | **DSQ** | Excluded from adjustments. TCF does not change. |
-| **DNC / DNS** | Excluded entirely. TCF does not change. |
+| **DNC** | Did not come. Excluded entirely. TCF does not change. |
 
 Multiple DNF / RET boats share the same effective elapsed time and therefore receive equal rewards from the pool.
+
+A boat that has a recorded finish counts as **Finished** for handicap purposes, regardless of whether an actual start time was captured. The race officer's start sheet is captured for the on-water start-line work, not for the handicapper — when it's missing the handicap engine still runs.
+
+### 5.1 Effective start and the scoring / handicap primitives
+
+There are two separate purposes the start time is used for:
+
+- The **handicap engine** wants the boat's actual sailing time over the course, regardless of how the race is scored. A boat that started 30 s late physically sailed 30 s less; the engine should see that. (This is a change from earlier drafts that asymmetrically clamped late starts to `allocated_start`.)
+- The **place sort key** wants the boat's official scored finish, which includes the OCS 5-min penalty plus the period the boat was early.
+
+The primitives below are evaluated **in order** — `effective_start` only depends on the external `OCS_FLAGGED` signal, not on the formula-derived `OCS`, so there's no circular reference.
+
+```
+OCS_PENALTY = 5 min
+
+OCS_FLAGGED = SailSys flags include 'OCS' (or future manual override)
+
+effective_start = (actual_start captured) ? actual_start
+                : OCS_FLAGGED              ? allocated_start − 1s
+                                           : allocated_start
+
+late  = effective_start − allocated_start                  // positive = started after allocated
+early = −late                                              // positive = started before allocated
+
+OCS = OCS_FLAGGED || early > 0
+
+scored_finish_time = OCS ? (Pursuit ? finish + early + OCS_PENALTY
+                                    : finish + OCS_PENALTY) // scratch start OCS: no per-boat early
+                         : finish
+
+scored_elapsed_time   = scored_finish_time − allocated_start
+handicap_elapsed_time = finish − effective_start
+corrected_time        = TCF × scored_elapsed_time          // TCF = currentTcf (edits apply)
+```
+
+Worked cases:
+
+| Situation | effective_start | early | OCS | handicap_elapsed | scored_finish | scored_elapsed |
+|---|---|---|---|---|---|---|
+| `actual = allocated − 5s` (crossed early) | actual | +5s | true | finish − allocated + 5s | finish + 5s + 5min | finish − allocated + 5s + 5min |
+| `actual = allocated + 5s` (crossed late)  | actual | −5s | false | finish − allocated − 5s | finish | finish − allocated |
+| no actual, no SailSys flag                | allocated | 0 | false | finish − allocated | finish | finish − allocated |
+| no actual, SailSys OCS flag               | allocated − 1s | +1s | true (via flag) | finish − allocated + 1s | finish + 1s + 5min | finish − allocated + 1s + 5min |
+
+The `−1s` fudge in the OCS-flagged-but-no-actual branch contributes a token 1-second early-period uplift on top of the flat 5-min penalty (the engine and the scored-place sort both feel it). The unflagged + no-actual case stays at `effective_start = allocated_start` exactly, so the formula reads `OCS = false` and no penalty is applied.
+
+### 5.2 Scoring & places (Entrants table Handicap selector)
+
+The Entrants table shows Place and Points under whatever handicap the user picks in the **Handicap** selector. The selector swaps between two modes automatically:
+
+- **SailSys-authoritative mode** — race results have been processed by SailSys and there are no in-flight local edits. The selector lists:
+  - A synthetic **Scratch** option (computed locally from each boat's elapsed time — SailSys doesn't expose scratch as a separate `calculations[]` entry, but the raw `elapsedTime` is in the response anyway), followed by
+  - Every handicap SailSys actually scored, one per `calculations[].handicapDefinitionId`, labelled from the club's handicap-definition catalogue (`shortName`, falling back to `fullName`).
+  - **Default:** the first non-Scratch option (i.e. the first real SailSys handicap).
+  - For real SailSys options the Place + Points columns come straight from SailSys's `placings[0]`.
+
+- **Local mode** — there are unsaved edits, or SailSys hasn't yet processed the race. The selector lists, in this fixed order:
+  - **Scratch** — rank boats by `scored_elapsed`.
+  - **TCF** — rank boats by `scored_elapsed × allocated_TCF`.
+  - **Pursuit** — rank boats by `scored_finish_time`. Only offered when the race is pursuit-format (top-level `raceType == 1`).
+  - **Default:** the **last** option in the list — Pursuit when offered, otherwise TCF.
+
+The transitions are immediate: clicking into a TCF field swaps the selector to Local; saving (or SailSys finishing its processing) swaps it back to SailSys-authoritative.
+
+#### Local scoring formulas
+
+See §5.1 for the canonical primitives (`scored_finish_time`, `scored_elapsed_time`, `corrected_time`, `handicap_elapsed_time`). Local-mode ranking maps each selector option to one primitive:
+
+| Selector option | Sort key |
+|---|---|
+| Scratch | `scored_elapsed_time` |
+| TCF     | `corrected_time` = `TCF × scored_elapsed_time` |
+| Pursuit | `scored_finish_time` |
+
+`TCF` is `currentTcf` — `dirtyTcf` when the user has edited it, otherwise the SailSys-original. TCF edits affect THIS race's score: blurring out of a TCF input re-ranks the table when the selector is in TCF mode.
+
+Excluded from local places (blank Place + Points): boats flagged DNC, DNS, DNF, AVG always; OCS additionally when the race is a scratch start (boats over early are out of the result entirely, regardless of the displayed Scored values). Boats with a finish time but no captured actual start still score — the missing actual start is a bookkeeping gap, not a non-start.
+
+#### Manual flag overrides
+
+The Flags column is editable: clicking a row's cell opens a checkbox popover. The **effective flag set** that drives every downstream reader (Place, Points, Adjustment, Corrected, `isOcsForEntrant`, the OCS-flagged branch of `effective_start`) is
+
+```
+effective_flags = (SailSys ∪ auto-from-times ∪ manually-added) \ manually-removed
+```
+
+- **Auto-from-times** flags (AVG / DNC / DNS / DNF / OCS derived by `flagsForEntrant`) appear checked + disabled in the popover. Clear them by fixing the underlying time, not by clicking the flag.
+- **SailSys-supplied** flags appear checked + italic. They can be locally suppressed via the override but won't be pushed back to SailSys until a future Save-to-SailSys flow is implemented.
+- **Manual additions** (and removals of SailSys flags) live in `dirtyFlags`, which is dirty-tracked the same way as `dirtyTcf` — adding a flag swaps the Handicap selector to local mode, surfaces the Save bar, and clears any previously-computed Jinx adjustments.
+
+Overrides are persisted per-race in sessionStorage and re-applied on page reload.
+
+#### Points (local mode only)
+
+Local scoring uses simple low-point points = place number. The Points column is blank for excluded boats.
+
+#### Engine input
+
+The `finishPosition` that `doProcessHandicaps` sends to the Jinx engine tracks the currently selected handicap. In SailSys mode with a real handicap, that's `byHandicap[selectedId].place`. In local mode (or with the synthetic Scratch selected), it's the local `placeMap` computed by the rules above.
 
 ---
 
@@ -127,30 +226,54 @@ penaltyᵢ = penaltyList[position - 1]    (0 if position exceeds list length)
 
 There is no cap on the list relative to fleet size. If only 3 boats race with penalties `[5, 4, 3, 2, 1]`, the pool is still 15 minutes (only the first 3 terms apply: `P = 5 + 4 + 3 = 12 minutes`). If all 5 penalty positions are filled, `P = 15 minutes`.
 
-### 6.3 Rewards for all participating boats
+### 6.3 The winner's share
 
-The penalty pool is returned to all participating boats, weighted by elapsed time raised to a power `γ`:
+The winner (boat with the lowest effective elapsed time) is treated specially. In a race that already ran long, the penalty has effectively been absorbed by the long elapsed time and the winner deserves no give-back. In a short race the penalty is large relative to elapsed time, so the winner gets a partial give-back. A `winner_factor` interpolates between these regimes from the actual median elapsed time:
 
 ```
-wᵢ = eᵢ^γ
-rewardᵢ = P × wᵢ / Σwᵢ
+ratio          = median_elapsed / idealRaceLength
+winner_factor  = clamp(1.5 × (1 - ratio), 0, 0.5)
+N              = number of participating boats
+reward_winner  = winner_factor × P / N
 ```
 
-where `eᵢ` is each boat's effective elapsed time and the sum is over all participating boats.
+| `median_elapsed / idealRaceLength` | `winner_factor` | Notes |
+|---|---|---|
+| `≥ 1` (median at or above ideal) | `0` | Winner keeps the full penalty. |
+| `= 2/3` (e.g. 60 min, ideal 90) | `0.5` | Winner gets half of an even share. |
+| `< 2/3` | `0.5` | Saturated — no further increase for very short races. |
+| in between (2/3 to 1) | linear ramp | Smooth interpolation. |
 
-The exponent `γ` controls how strongly elapsed time drives the weighting:
+Ties for fastest split `reward_winner` equally; in the usual case there is one winner.
+
+`median_elapsed` is the median across **all** participating boats (finishers' actual + DNF/RET's effective). This makes the factor depend on what actually happened, not on the pre-race target.
+
+### 6.4 Redistribution to the non-winners
+
+The remaining pool is shared across the non-winners, weighted by each boat's **gap from the winner** raised to a power `γ`:
+
+```
+remaining     = P − Σ reward_winner
+gapᵢ          = eᵢ − e_winner          (≥ 0, equal to 0 for tied winners)
+wᵢ            = gapᵢ^γ                  (= 0 for tied winners)
+rewardᵢ       = remaining × wᵢ / Σwⱼ   (sum over non-winners)
+```
+
+A close-behind 2nd-placer picks up only a tiny share; a DNF at the back of the fleet picks up the most. The trajectory from winner (smallest share) to last (largest share) is smooth and monotonic.
+
+The exponent `γ` is unchanged from earlier versions of the spec — it shapes how aggressively the back of the fleet is rewarded:
 
 ```
 γ = t_target_elapsed / (t_target_elapsed + idealRaceLength)
 ```
 
-- When `t_target_elapsed` is small relative to `idealRaceLength` (a short race), `γ` approaches 0. All `eᵢ^0 = 1`, so rewards are split evenly.
-- When `t_target_elapsed` equals `idealRaceLength`, `γ = 0.5`. Rewards are moderately weighted toward slower boats.
-- When `t_target_elapsed` is much larger than `idealRaceLength` (a long race), `γ` approaches 1. Rewards are strongly weighted by elapsed time.
+- At `t_target_elapsed = 0`: `γ = 0`, all gap weights collapse to 1 — pool is split evenly across non-winners.
+- At `t_target_elapsed = idealRaceLength`: `γ = 0.5`, weights are √gap.
+- At `t_target_elapsed ≫ idealRaceLength`: `γ → 1`, weights are nearly linear in gap.
 
-With the default `idealRaceLength = 90 minutes`, a typical 90-minute race gives `γ = 0.5`, and a 150-minute race gives `γ = 0.625`.
+If every participant is tied at the winner's elapsed (no spread at all), `Σwⱼ = 0` and the `remaining` pool is split evenly across the non-winners as a degenerate-case fallback.
 
-### 6.4 Net adjustment
+### 6.5 Net adjustment
 
 Each boat's net time adjustment is:
 
@@ -160,55 +283,103 @@ Each boat's net time adjustment is:
 
 A positive `Δsᵢ` means a later start next race (worse). A negative `Δsᵢ` means an earlier start (better).
 
-By construction, `Σ Δsᵢ = 0` across all participating boats. The aggregate fleet start time is conserved.
+By construction, `Σ Δsᵢ = 0` across all participating boats — the rewards (winner share + non-winner shares) always sum to `P`, so the aggregate fleet start time is conserved.
 
-### 6.5 Worked example
+### 6.6 Worked example A — long race (no winner reward)
 
-Default penalties `[5, 4, 3, 2, 1]`, `t_target_elapsed = 90 minutes`, `idealRaceLength = 90`, giving `γ = 0.5`. Fleet of 8 boats.
+Default penalties `[5, 4, 3, 2, 1]`, `t_target_elapsed = 90`, `idealRaceLength = 90`, fleet of 8.
 
-Elapsed times (minutes): 85, 90, 95, 100, 105, 110, 115, DNF (effective 120).
+Elapsed (minutes): 85, 90, 95, 100, 105, 110, 115, DNF (effective 120). Median = (100 + 105) / 2 = **102.5**.
 
 ```
-P = 5 + 4 + 3 + 2 + 1 = 15 minutes
+P             = 15
+ratio         = 102.5 / 90 = 1.139
+winner_factor = clamp(1.5 × (1 - 1.139), 0, 0.5) = 0    ← long race
+reward_winner = 0
+remaining     = 15
 
-wᵢ = eᵢ^0.5 (square root of elapsed time)
-w = [9.22, 9.49, 9.75, 10.00, 10.25, 10.49, 10.72, 10.95]
-W = 80.87
+γ             = 90 / (90 + 90) = 0.5
+gapᵢ          = [0, 5, 10, 15, 20, 25, 30, 35]
+wᵢ            = √gapᵢ = [0, 2.24, 3.16, 3.87, 4.47, 5.00, 5.48, 5.92]
+Σwⱼ           = 30.14
 
-Rewards (P × wᵢ / W):
- 1st (85 min):   1.71 min
- 2nd (90 min):   1.76 min
- 3rd (95 min):   1.81 min
- 4th (100 min):  1.86 min
- 5th (105 min):  1.90 min
- 6th (110 min):  1.95 min
- 7th (115 min):  1.99 min
- DNF (120 min):  2.03 min
+Rewards:
+ 1st (85):    0.00  ← winner
+ 2nd (90):    1.11
+ 3rd (95):    1.57
+ 4th (100):   1.93
+ 5th (105):   2.23
+ 6th (110):   2.49
+ 7th (115):   2.73
+ DNF (120):   2.94
+                Σ = 15.00
 
 Net adjustments:
- 1st:  +5 - 1.71 = +3.29 min penalty
- 2nd:  +4 - 1.76 = +2.24 min penalty
- 3rd:  +3 - 1.81 = +1.19 min penalty
- 4th:  +2 - 1.86 = +0.14 min penalty
- 5th:  +1 - 1.90 = -0.90 min reward
- 6th:   0 - 1.95 = -1.95 min reward
- 7th:   0 - 1.99 = -1.99 min reward
- DNF:   0 - 2.03 = -2.03 min reward
+ 1st:  +5 − 0.00 = +5.00 min
+ 2nd:  +4 − 1.11 = +2.89
+ 3rd:  +3 − 1.57 = +1.43
+ 4th:  +2 − 1.93 = +0.07
+ 5th:  +1 − 2.23 = −1.23
+ 6th:   0 − 2.49 = −2.49
+ 7th:   0 − 2.73 = −2.73
+ DNF:   0 − 2.94 = −2.94
+                Σ ≈ 0
 ```
 
-The DNF boat recovers the most. Mid-fleet boats get a small but real reward. Pool sums to zero.
+The winner cops the full 5-minute penalty. The DNF recovers the most. 2nd place — only 5 min behind — still pays most of their 4-min penalty.
+
+### 6.7 Worked example B — short race (winner gets half-share)
+
+Same fleet, `t_target_elapsed = 60`, `idealRaceLength = 90`. Tight finishers: 40, 45, 50, 55, 58, 59, 60, DNF (effective 65). Median = (55 + 58) / 2 = **56.5**.
+
+```
+ratio         = 56.5 / 90 = 0.628    ← short race
+winner_factor = clamp(1.5 × (1 - 0.628), 0, 0.5) = 0.5
+reward_winner = 0.5 × 15 / 8 = 0.9375
+remaining     = 15 − 0.9375 = 14.0625
+
+γ             = 60 / (60 + 90) = 0.4
+gapᵢ          = [0, 5, 10, 15, 18, 19, 20, 25]
+wᵢ            = gapᵢ^0.4 = [0, 1.90, 2.51, 2.95, 3.18, 3.25, 3.31, 3.62]
+Σwⱼ           = 20.73
+
+Rewards:
+ 1st (40):   0.938  ← winner factor share
+ 2nd (45):   1.291
+ 3rd (50):   1.704
+ 4th (55):   2.004
+ 5th (58):   2.155
+ 6th (59):   2.202
+ 7th (60):   2.248
+ DNF (65):   2.458
+                Σ = 15.00
+```
+
+The winner picks up 0.94 min (about half of the even share of 15/8 = 1.875). 2nd place — only 5 min behind — gets 1.29. The DNF still tops out at 2.46.
 
 ---
 
 ## 7. Converting time adjustments back into TCF changes
 
-### 7.1 Formula
+### 7.1 Calibration
 
-For a boat with current `TCFᵢ` and median fleet TCF `TCF_med`:
+The TCF conversion needs to know how SailSys translates TCF into per-boat start offsets — specifically `V₀`, the speed (in knots) SailSys assumes a notional 1.000-TCF boat sails at. This is constant for a given SailSys deployment but is not directly exposed by the API. Jinx measures it with a one-off **calibration probe** (`POST /races/{id}/calibrate`) that forces every division to a known course length and start time, reads back the per-boat staggered starts, and solves:
 
 ```
-new_TCFᵢ = TCFᵢ / (1 - Δsᵢ × TCFᵢ / (t_target_elapsed × TCF_med))
+V₀ [kn] = D [nm] / Δt [hours] × (1/TCF_slow − 1/TCF_fast)
 ```
+
+across the slowest and fastest TCF in the probe. The result is stored once (`data/store/calibration.json`) and reused by every Process Handicaps run. Process Handicaps refuses to run if no calibration is on file.
+
+### 7.2 Formula
+
+For a boat with current `TCFᵢ` and net adjustment `Δsᵢ` (minutes), with `V₀` from the calibration and `D_race` the course length of the race just sailed (nautical miles):
+
+```
+new_TCFᵢ = TCFᵢ / (1 − Δsᵢ × TCFᵢ × V₀ / (60 × D_race))
+```
+
+`D_race` is back-calculated from the actual race: each finisher's `D_i = TCF_i × V₀ × elapsed_i / 60` is the distance that boat would have sailed if its actual speed matched the predicted `TCF_i × V₀`. The median of these per-finisher estimates is taken as `D_race`. This anchors the formula to what actually happened rather than to a pre-race target.
 
 A positive `Δsᵢ` (penalty) increases the TCF, which pushes the boat's start time later. A negative `Δsᵢ` (reward) decreases the TCF, pushing the start earlier.
 
@@ -222,17 +393,36 @@ A positive `Δsᵢ` (penalty) increases the TCF, which pushes the boat's start t
 
 3. **Post-race.**
    a. Assign effective elapsed times: finishers use actual time; DNF / RET boats use the slowest finisher's time plus `dnfAllowance`. Exclude DSQ and DNC.
-   b. Compute `γ` from `t_target_elapsed` and `idealRaceLength`.
-   c. Compute reward weights `wᵢ = eᵢ^γ` and distribute pool `P` proportionally.
-   d. Apply fixed penalties to top finishers.
-   e. For each boat, compute net `Δsᵢ` and convert to `new_TCFᵢ`.
-   f. Save new TCFs as input for the next race.
+   b. Compute the median effective elapsed across participants; compute `winner_factor = clamp(1.5 × (1 − median/idealRaceLength), 0, 0.5)`.
+   c. Identify the winner(s) (lowest effective elapsed) and assign `reward_winner = winner_factor × P / N` (split equally on ties).
+   d. Compute `γ` from `t_target_elapsed` and `idealRaceLength`. Compute non-winner weights `wᵢ = (eᵢ − e_winner)^γ` and distribute the remaining pool proportionally.
+   e. Apply fixed penalties to top finishers.
+   f. For each boat, compute net `Δsᵢ` and convert to `new_TCFᵢ` using the saved calibration (`V₀`) and the race's back-calculated `D_race`.
+   g. Save new TCFs as input for the next race.
+
+### 8.1 Local TCF history (`data/store/race-tcfs/{raceId}.json`)
+
+SailSys only stores the *latest* TCF for each boat — once race N+1 has been processed, SailSys's view of race N's TCFs is gone. To preserve a season-long audit trail, sail-jinx writes a local per-race snapshot under `data/store/race-tcfs/{raceId}.json` containing `{raceId, savedAt, source, sourceRaceId, tcfs:[{boatId,value,spinnakerType}]}`.
+
+Snapshots are written from two paths:
+
+- **`PROCESS_HANDICAPS`** — when Save Handicaps is pressed on race N, the server writes race N+1's snapshot from `Adjustment.newTcf`. No SailSys push happens at this point; the new TCFs only land in SailSys when the admin reviews them on race N+1.
+- **`MANUAL_EDIT`** — when an admin edits a TCF cell in the entrants table and clicks Save, the snapshot is written for the *current* race and then immediately pushed to SailSys via `PUT /races/{raceId}/handicaps` (one bulk round-trip, see `wiki/sailsys-api-reference.md` §6 "Step 2 alternative").
+
+On the race page, the displayed TCF is `dirtyTcf → local snapshot → SailSys` in that order. Past races therefore keep their historical TCFs in the UI even after SailSys overwrites; this is by design.
+
+**Mismatch banner.** When the user opens the **earliest race in the series with `resultStatus < 2`** (i.e. the next race to be sailed) and the snapshot's TCFs differ from SailSys's current ones, the entrants page surfaces a warning banner with two buttons:
+
+- **Push to SailSys** — POSTs `/api/races/{raceId}/push-handicaps`, which loads the snapshot, overlays it onto the SailSys entrants payload, and does one bulk PUT. Banner disappears on reload (snapshot now matches SailSys).
+- **Reset** — DELETEs `/api/races/{raceId}/tcf-snapshot`, dropping the local override. Banner disappears and the display reverts to SailSys's values.
+
+The banner intentionally fires on the *one* race that's about to be sailed; opening a past race that happens to have a snapshot just displays it silently.
 
 ---
 
 ## 9. Practical notes and edge cases
 
-**Small fleets.** The algorithm works at any fleet size including 1. If only 1 boat races with penalties `[5, 4, 3, 2, 1]`, the pool is 5 minutes: the boat cops a 5-minute penalty and gets 5 minutes back. Net zero. No special casing needed.
+**Small fleets.** The algorithm degrades gracefully at small fleet sizes. With 1 boat racing alone, there is no non-winner to receive the redistribution, so the entire pool goes to the lone winner via `winner_factor × P / N` — i.e. zero in a long race (boat cops the penalty unchallenged) or half-share in a short race. The "1 boat, 5-min penalty, 5 min back, net zero" property no longer holds; the long-race rule supersedes it.
 
 **Rounding.** Start times round to the minute; TCF carries the fractional remainder. A small `Δs` may not change a published start time immediately, but the TCF shift compounds and eventually tips a minute boundary.
 

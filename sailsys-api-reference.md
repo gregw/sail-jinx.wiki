@@ -200,6 +200,21 @@ Field notes:
 
 **Response:** Full entry detail object under `data`, including `boatHandicaps[].value` confirming the written value. Use this for read-back verification.
 
+### Step 2 (alternative) - Bulk update every entrant's handicap for a race
+
+```
+PUT https://api.sailsys.com.au/api/v1/races/{raceId}/handicaps
+```
+
+**Request body**: the full race-entrants array as returned by `GET /races/{raceId}/entrants`, with each row's `handicap.currentHandicaps[].value` overwritten to the desired TCF. Every nested field (`boat`, `division`, `skipper`, `currentHandicapForSort`, `spinnakerType`, …) must be echoed back verbatim — SailSys validates the row shape, not just the value.
+
+Why this exists alongside the per-boat endpoint:
+- **One round-trip** for an entire race instead of N requests with a 200–500 ms cushion each.
+- `spinnakerType` is preserved automatically (it came back inside the entrants payload), so the misleading `"Handicaps should be greater than 0"` 400 cannot happen.
+- The response is the standard race envelope (`data.raceType`, `data.handicapAndStartTimeProcessingStatus`, …) — same shape as `GET /races/{raceId}/status`.
+
+`sail-jinx` prefers this endpoint for both manual TCF edits in the entrants table and for pushing the next race's computed TCFs after Process Handicaps (see `wiki/Jinx-Handicaps.md` §6). The per-boat endpoint above is retained for backwards compatibility but is no longer the primary write path.
+
 ---
 
 ## 7. Other Endpoints Observed
@@ -332,7 +347,7 @@ Returns rich per-race metadata. Key fields and their observed state machines:
 | `resultStatus` | int | 0 = no results |
 | `handicappings[]` | array | list of handicap definitions used by this race |
 | `divisionTiming[]` | array | per-division `{startTimeLocal, startTimeUtc, courseLength, raceType, isAbandoned, isShortened}` |
-| `raceType` (top-level) | `0`, `1` | **0 = Fleet, 1 = Pursuit.** The authoritative race-type discriminator. Verified across HAR captures of races whose SailSys-UI labels were known. |
+| `raceType` (top-level) | `0`, `1` | **0 = Fleet, 1 = Pursuit** in SailSys's own terminology. Our UI calls these "scratch start" and "pursuit" (or "pursuit TCF" when a division has `shortenedCourse`/`isShortened=true`). The authoritative race-type discriminator — verified across HAR captures of races whose SailSys-UI labels were known. |
 | `offsetPursuitRace` | bool | True for the "offset pursuit" variant. Independent of `raceType` (was observed `false` on a Pursuit race that had `raceType=1`). |
 
 ### GET race entrants
