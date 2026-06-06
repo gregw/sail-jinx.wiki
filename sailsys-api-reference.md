@@ -548,16 +548,56 @@ Only trust these values when the race status reports
 `requiresResultCalculation=false` (otherwise they reflect the previous
 finishers PUT, not the current one).
 
-### GET results check / recalculate
+### GET results check
 
 ```
 GET https://api.sailsys.com.au/api/v1/races/{raceId}/results/check
 ```
 
-Triggers a server-side recalculation pass for the race. Returns the race
-status object. Callers should poll `/races/{raceId}/status` until
-`requiresResultCalculation` flips to `false` before reading
-`/races/{raceId}/results`.
+Returns the race status object. **Despite the name, this does NOT trigger
+recalculation** — verified against HAR-16: on a published Final race it
+returned 200 with the status payload unchanged and no recalc happened.
+The actual recalc trigger is `PUT /results/penalties/complete` (below).
+
+### GET / PUT results penalties complete — the recalc trigger
+
+```
+GET https://api.sailsys.com.au/api/v1/races/{raceId}/results/penalties/complete
+PUT https://api.sailsys.com.au/api/v1/races/{raceId}/results/penalties/complete
+```
+
+The GET returns the race-scoped penalty catalogue — an array of full
+penalty-definition objects (DNC, DNF, DNS, DSQ, ABD, AVG, …) with the
+shape:
+
+```json
+{
+  "id": 359, "definitionId": 7, "definitionShortName": "DNF",
+  "definitionName": "Did Not Finish",
+  "definitionDescription": "This boat did not finish the course",
+  "customPenalty": false, "averagePoints": false,
+  "type": 0, "base": 3, "valueType": null, "value": 1.00,
+  "handicapId": null
+}
+```
+
+The PUT body picks two of those entries — typically DNF and DNC — and
+nests them as `nonFinisherPenalty` / `nonStartersPenalty`:
+
+```json
+{
+  "nonFinisherPenalty": {<full DNF entry>},
+  "nonStartersPenalty": {<full DNC entry>}
+}
+```
+
+This PUT is the actual "Process Results" trigger used by SailSys's own
+UI. **It works regardless of the race's publish state** — on a Final
+race (`resultStatus=4`) it transitions the race to `resultStatus=1`
+(Hidden, pending recalc) immediately, runs the recalc, and SailSys
+restores the original publish state (4 → 4) automatically without any
+re-promote call from the client. Poll `/races/{raceId}/status` until
+`requiresResultCalculation` is false before reading `/results`.
 
 ### PUT results visibility
 
