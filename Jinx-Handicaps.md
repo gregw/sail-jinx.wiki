@@ -361,19 +361,13 @@ The winner picks up 0.94 min (about half of the even share of 15/8 = 1.875). 2nd
 
 ## 7. Converting time adjustments back into TCF changes
 
-### 7.1 Calibration
+### 7.1 V₀ (configured)
 
-The TCF conversion needs to know how SailSys translates TCF into per-boat start offsets — specifically `V₀`, the speed (in knots) SailSys assumes a notional 1.000-TCF boat sails at. This is constant for a given SailSys deployment but is not directly exposed by the API. Jinx measures it with a one-off **calibration probe** (`POST /races/{id}/calibrate`) that forces every division to a known course length and start time, reads back the per-boat staggered starts, and solves:
-
-```
-V₀ [kn] = D [nm] / Δt [hours] × (1/TCF_slow − 1/TCF_fast)
-```
-
-across the slowest and fastest TCF in the probe. The result is stored once (`data/store/calibration.json`) and reused by every Process Handicaps run. Process Handicaps refuses to run if no calibration is on file.
+The TCF conversion needs `V₀`, the speed (in knots) at which a notional 1.000-TCF boat is assumed to sail. `V₀` is a **configuration value**, not something Jinx measures: it defaults to `5.5` kn (system default in `config.yaml` under `algorithm.v0knots`) and may be overridden per series via the Series Configure form. The same `V₀` is used to size a division's course from a target race duration (`course = slowestTcf × V₀ × hours`) and to convert post-race time adjustments into new TCFs.
 
 ### 7.2 Formula
 
-For a boat with current `TCFᵢ` and net adjustment `Δsᵢ` (minutes), with `V₀` from the calibration and `D_race` the course length of the race just sailed (nautical miles):
+For a boat with current `TCFᵢ` and net adjustment `Δsᵢ` (minutes), with the configured `V₀` and `D_race` the course length of the race just sailed (nautical miles):
 
 ```
 new_TCFᵢ = TCFᵢ / (1 − Δsᵢ × TCFᵢ × V₀ / (60 × D_race))
@@ -397,7 +391,7 @@ A positive `Δsᵢ` (penalty) increases the TCF, which pushes the boat's start t
    c. Identify the winner(s) (lowest effective elapsed) and assign `reward_winner = winner_factor × P / N` (split equally on ties).
    d. Compute `γ` from `t_target_elapsed` and `idealRaceLength`. Compute non-winner weights `wᵢ = (eᵢ − e_winner)^γ` and distribute the remaining pool proportionally.
    e. Apply fixed penalties to top finishers.
-   f. For each boat, compute net `Δsᵢ` and convert to `new_TCFᵢ` using the saved calibration (`V₀`) and the race's back-calculated `D_race`.
+   f. For each boat, compute net `Δsᵢ` and convert to `new_TCFᵢ` using the configured `V₀` and the race's back-calculated `D_race`.
    g. Save new TCFs as input for the next race.
 
 ### 8.1 Local TCF history (`data/store/race-tcfs/{raceId}.json`)
