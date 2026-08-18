@@ -1,3 +1,19 @@
+> # ⚠️ Historical — this integration no longer exists
+>
+> sail-jinx 2.0 is **standalone**. It has no SailSys client, no credentials, and
+> makes no outbound network calls. Results reach SailSys because a human reads a
+> printed report and types them in.
+>
+> This document is kept as a record of the reverse-engineering work behind the
+> pre-2.0 integration, which is preserved on the **`backed-by-sailsys`** branch.
+> Nothing here describes current behaviour, and none of these endpoints are
+> called by any code on `main`.
+>
+> If you are looking for how sail-jinx works now, start with
+> [Home](Home) and [the Jinx handicap](Jinx-Handicaps).
+
+---
+
 # SailSys REST API Reference
 *Reverse-engineered from HAR capture of app.sailsys.com.au. Sufficient to implement auth and handicap update flows in Java.*
 

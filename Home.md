@@ -1,30 +1,43 @@
-**Sail-Jinx** is a companion application to [SailSys](sailsys.com.au) that provides
-an alternate race-processing UI. It has two layers:
+**sail-jinx** is a standalone race-management application for pursuit racing.
 
-- A **general SailSys companion** for the race officer: lists every series at
-  the club, every race in a series, and offers a results-capture page
-  (came / actual-start / finish / flags, drag-to-reorder, NOW-button live
-  timing, hide-DNC filter, duty-boat selection, SailSys results
-  publish/process workflow). Works for any race type and any handicap
-  definition; what's editable adapts to the user's permissions and the
-  series / race type.
-- The **[Jinx Handicap System](Jinx-Handicaps)** for the MYC Twilight pursuit
-  series. When a race belongs to a series scored against the configured
-  handicap definition (MYC TCF at MYC), the page also offers TCF editing and
-  a Process Handicaps step that back-calculates next-race TCFs.
+It holds the fleet, the series, the races and the entrants; computes each boat's
+staggered start time; captures times on the night; works out the corrected
+finish order; and adjusts every boat's handicap for next week. Two layers:
 
-The primary use case is the **MYC Twilight Series** at [Manly Yacht Club](myc.org.au),
-Sydney. Whilst SailSys valiantly tries to apply a fair PHS-style handicapping
-algorithm to this fleet, the sailors have demanded a return to a more punitive
-system that applies fixed penalties to the place getters.
+- A **race-officer UI** — enter the fleet once, build a season roster, add the
+  race dates. On the night: seed the entrants, compute and print the start
+  sheet, then capture came / actual-start / finish / flags as boats cross, with
+  NOW buttons for live timing, drag-to-reorder, filters, and a duty boat.
+- The **[Jinx Handicap System](Jinx-Handicaps)** — fixed penalties to the
+  place-getters, the whole pool redistributed across the fleet weighted so
+  slower boats get a larger share, converted back into a TCF change and carried
+  forward to the next race.
 
-Rather than poison the common handicap pool with punitive PHS settings, this
-system takes those handicaps out and handles them separately.
+The primary use case is the **MYC Twilight Series** at
+[Manly Yacht Club](https://myc.org.au), Sydney. Whilst a PHS-style algorithm
+tries to be fair to this fleet, the sailors demanded a return to a more punitive
+system that applies fixed penalties to the place-getters.
 
-The race page also adapts to the race type. Pursuit races (raceType=0) get
-per-entrant staggered start times; non-pursuit races (fleet starts) get one
-gun time per division in a dedicated panel above the entrants table.
+## Results reach SailSys by hand
 
-**Why "Sail-Jinx"?**
+sail-jinx has no connection to SailSys or any other system, makes no outbound
+network calls, and runs with the network unplugged. Each race produces two
+printable reports — a **start sheet** and a **finish sheet** — which someone
+types into SailSys. That transcription is the only link between the two systems,
+and it happens outside the software.
+
+Versions before 2.0 were a SailSys companion that read entrants and pushed
+results and handicaps back over the SailSys API. That implementation is
+preserved on the `backed-by-sailsys` branch and is not maintained;
+[the API reference](sailsys-api-reference) is kept only as a record of it.
+
+## Your data is the only copy
+
+Everything lives in `data/store/` as readable JSON. There is no longer a SailSys
+behind it to re-fetch from, so writes are atomic, every mutation is journalled,
+and a corrupt file is reported rather than allowed to stop the server. None of
+that survives a dead laptop — **copy `data/` somewhere else regularly.**
+
+**Why "sail-jinx"?**
 A jinx is bad luck visited upon the undeserving by forces beyond their control —
 which is, almost universally, how sailors describe their handicap.

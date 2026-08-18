@@ -117,7 +117,7 @@ The primitives below are evaluated **in order** — `effective_start` only depen
 ```
 OCS_PENALTY = 5 min
 
-OCS_FLAGGED = SailSys flags include 'OCS' (or future manual override)
+OCS_FLAGGED = the RO has flagged the boat OCS (manual override)
 
 effective_start = (actual_start captured) ? actual_start
                 : OCS_FLAGGED              ? allocated_start − 1s
@@ -128,14 +128,31 @@ early = −late                                              // positive = start
 
 OCS = OCS_FLAGGED || early > 0
 
-scored_finish_time = OCS ? (Pursuit ? finish + early + OCS_PENALTY
-                                    : finish + OCS_PENALTY) // scratch start OCS: no per-boat early
+scored_finish_time = OCS ? finish + early + OCS_PENALTY
                          : finish
 
 scored_elapsed_time   = scored_finish_time − allocated_start
 handicap_elapsed_time = finish − effective_start
 corrected_time        = TCF × scored_elapsed_time          // TCF = currentTcf (edits apply)
+
+corrected_finish_time = finish + max(early, 0)             // REPORT COLUMN — see below
 ```
+
+**`corrected_finish_time` is not `scored_finish_time`.** They differ by the OCS
+penalty, deliberately:
+
+| | Gives back the head start | Adds the 5-min penalty | Used for |
+|---|---|---|---|
+| `scored_finish_time` | yes | yes | place sort, engine input |
+| `corrected_finish_time` | yes | **no** | the printed finish report |
+
+The finish report goes to a human who types it into SailSys *along with the OCS
+flag*, and SailSys applies the penalty that flag implies. Putting the penalty in
+the printed number as well would apply it twice. A boat finishing at 19:46:10
+having crossed 5 s early prints as **19:46:15, flagged OCS** — not 19:51:15.
+
+Both values live in `static/scoring.js` and are pinned by
+`static/scoring-test.html`. Do not reconcile one to the other.
 
 Worked cases:
 
@@ -143,64 +160,66 @@ Worked cases:
 |---|---|---|---|---|---|---|
 | `actual = allocated − 5s` (crossed early) | actual | +5s | true | finish − allocated + 5s | finish + 5s + 5min | finish − allocated + 5s + 5min |
 | `actual = allocated + 5s` (crossed late)  | actual | −5s | false | finish − allocated − 5s | finish | finish − allocated |
-| no actual, no SailSys flag                | allocated | 0 | false | finish − allocated | finish | finish − allocated |
-| no actual, SailSys OCS flag               | allocated − 1s | +1s | true (via flag) | finish − allocated + 1s | finish + 1s + 5min | finish − allocated + 1s + 5min |
+| no actual, no OCS flag                    | allocated | 0 | false | finish − allocated | finish | finish − allocated |
+| no actual, RO flagged OCS                 | allocated − 1s | +1s | true (via flag) | finish − allocated + 1s | finish + 1s + 5min | finish − allocated + 1s + 5min |
 
-The `−1s` fudge in the OCS-flagged-but-no-actual branch contributes a token 1-second early-period uplift on top of the flat 5-min penalty (the engine and the scored-place sort both feel it). The unflagged + no-actual case stays at `effective_start = allocated_start` exactly, so the formula reads `OCS = false` and no penalty is applied.
+The `−1s` in the flagged-but-no-actual branch contributes a token 1-second early period on top of the flat 5-min penalty, so the engine and the place sort both feel it. The unflagged + no-actual case stays at `effective_start = allocated_start` exactly, so `OCS = false` and no penalty applies.
 
-### 5.2 Scoring & places (Entrants table Handicap selector)
+Every boat has its own gun in a pursuit race, so crossing early is **derivable** from the captured times rather than an RO judgement call — which is why `OCS` is auto-flagged whenever `actual < allocated`.
 
-The Entrants table shows Place and Points under whatever handicap the user picks in the **Handicap** selector. The selector swaps between two modes automatically:
+### 5.2 Scoring & places
 
-- **SailSys-authoritative mode** — race results have been processed by SailSys and there are no in-flight local edits. The selector lists:
-  - A synthetic **Scratch** option (computed locally from each boat's elapsed time — SailSys doesn't expose scratch as a separate `calculations[]` entry, but the raw `elapsedTime` is in the response anyway), followed by
-  - Every handicap SailSys actually scored, one per `calculations[].handicapDefinitionId`, labelled from the club's handicap-definition catalogue (`shortName`, falling back to `fullName`).
-  - **Default:** the first non-Scratch option (i.e. the first real SailSys handicap).
-  - For real SailSys options the Place + Points columns come straight from SailSys's `placings[0]`.
+Places are computed locally from the captured times — there is no external
+system to defer to. The Entrants table ranks by one of three keys:
 
-- **Local mode** — there are unsaved edits, or SailSys hasn't yet processed the race. The selector lists, in this fixed order:
-  - **Scratch** — rank boats by `scored_elapsed`.
-  - **TCF** — rank boats by `scored_elapsed × allocated_TCF`.
-  - **Pursuit** — rank boats by `scored_finish_time`. Only offered when the race is pursuit-format (top-level `raceType == 1`).
-  - **Default:** the **last** option in the list — Pursuit when offered, otherwise TCF.
-
-The transitions are immediate: clicking into a TCF field swaps the selector to Local; saving (or SailSys finishing its processing) swaps it back to SailSys-authoritative.
-
-#### Local scoring formulas
-
-See §5.1 for the canonical primitives (`scored_finish_time`, `scored_elapsed_time`, `corrected_time`, `handicap_elapsed_time`). Local-mode ranking maps each selector option to one primitive:
-
-| Selector option | Sort key |
+| Mode | Sort key |
 |---|---|
+| **Pursuit** (default) | `scored_finish_time` — in a pursuit race the finish order *is* the result |
 | Scratch | `scored_elapsed_time` |
-| TCF     | `corrected_time` = `TCF × scored_elapsed_time` |
-| Pursuit | `scored_finish_time` |
+| TCF | `corrected_time` = `TCF × scored_elapsed_time` |
 
-`TCF` is `currentTcf` — `dirtyTcf` when the user has edited it, otherwise the SailSys-original. TCF edits affect THIS race's score: blurring out of a TCF input re-ranks the table when the selector is in TCF mode.
+`TCF` is the entrant's TCF for this race, with any unsaved edit applied — so
+blurring out of a TCF input re-ranks the table immediately in TCF mode.
 
-Excluded from local places (blank Place + Points): boats flagged DNC, DNS, DNF, AVG always; OCS additionally when the race is a scratch start (boats over early are out of the result entirely, regardless of the displayed Scored values). Boats with a finish time but no captured actual start still score — the missing actual start is a bookkeeping gap, not a non-start.
+**Ties** share the better place, and the next distinct key jumps past them:
+three boats tied at 5th are followed by 8th, not 6th.
+
+**Excluded from the placings** (blank Place): boats flagged DNC, DNS, DNF, DSQ,
+RET, ABD or AVG. A boat with a finish time but no captured actual start still
+scores — the missing start is a bookkeeping gap, not a non-start (§5.1).
 
 #### Manual flag overrides
 
-The Flags column is editable: clicking a row's cell opens a checkbox popover. The **effective flag set** that drives every downstream reader (Place, Points, Adjustment, Corrected, `isOcsForEntrant`, the OCS-flagged branch of `effective_start`) is
+The Flags column is editable: clicking a row's cell opens a checkbox popover.
+The **effective flag set** that drives every downstream reader (Place,
+Adjustment, corrected finish, the OCS branch of `effective_start`) is
 
 ```
-effective_flags = (SailSys ∪ auto-from-times ∪ manually-added) \ manually-removed
+effective_flags = (auto-from-times ∪ manually-added) \ manually-removed
 ```
 
-- **Auto-from-times** flags (AVG / DNC / DNS / DNF / OCS derived by `flagsForEntrant`) appear checked + disabled in the popover. Clear them by fixing the underlying time, not by clicking the flag.
-- **SailSys-supplied** flags appear checked + italic. They can be locally suppressed via the override but won't be pushed back to SailSys until a future Save-to-SailSys flow is implemented.
-- **Manual additions** (and removals of SailSys flags) live in `dirtyFlags`, which is dirty-tracked the same way as `dirtyTcf` — adding a flag swaps the Handicap selector to local mode, surfaces the Save bar, and clears any previously-computed Jinx adjustments.
+- **Auto-from-times** flags are derived from the captured times: AVG for the
+  duty boat, DNC for a boat that never came, DNF/DNS for one that came but did
+  not finish, OCS for one that crossed early. Normally you clear these by fixing
+  the time, not the flag.
+- **An explicit classification wins.** Adding DNF or RET suppresses the derived
+  one, so a boat the RO has called RET is not also reported as DNF.
+- **Removing a derived flag is allowed** — removing OCS from a boat that
+  crossed early drops the penalty from its scored finish. The override is
+  deliberate and survives a reload.
 
-Overrides are persisted per-race in sessionStorage and re-applied on page reload.
-
-#### Points (local mode only)
-
-Local scoring uses simple low-point points = place number. The Points column is blank for excluded boats.
+Overrides live in `sessionStorage` per race and are re-applied on page load,
+along with any unsaved times.
 
 #### Engine input
 
-The `finishPosition` that `doProcessHandicaps` sends to the Jinx engine tracks the currently selected handicap. In SailSys mode with a real handicap, that's `byHandicap[selectedId].place`. In local mode (or with the synthetic Scratch selected), it's the local `placeMap` computed by the rules above.
+Processing sends the engine one row per boat: its current TCF, its status
+(§5), its `handicap_elapsed_time` in minutes, and its `finishPosition` — the
+place computed by the rules above. Boats entered as one-offs are left out:
+they have no register boat for a new TCF to land on.
+
+Series points are **not** computed here. sail-jinx produces per-race results;
+the series standings are scored elsewhere, from the transcribed results.
 
 ---
 
@@ -227,6 +246,25 @@ penaltyᵢ = penaltyList[position - 1]    (0 if position exceeds list length)
 There is no cap on the list relative to fleet size. If only 3 boats race with penalties `[5, 4, 3, 2, 1]`, the pool is still 15 minutes (only the first 3 terms apply: `P = 5 + 4 + 3 = 12 minutes`). If all 5 penalty positions are filled, `P = 15 minutes`.
 
 ### 6.3 The winner's share
+
+> ⚠️ **This section and §6.4 do not describe what the code does.** The
+> divergence predates the v2 standalone work and is recorded here rather than
+> quietly resolved, because it is a question about the *algorithm's intent*, not
+> about the implementation.
+>
+> `PursuitHandicapEngine` applies **no winner factor and no gap anchoring**. It
+> weights every participating boat by its own `elapsedᵢ^γ`, so the pool is
+> shared across the whole fleet with longer-on-the-course boats taking more.
+>
+> The reasoning in the code is that in a pursuit race the first boat home is the
+> *slowest* boat in elapsed terms — it got the biggest head start — so a
+> `(elapsedᵢ − e_winner)^γ` gap formula inverts the intended behaviour and
+> concentrates the pool on one boat. Plain `elapsedᵢ^γ` behaves correctly for
+> both pursuit and scratch starts.
+>
+> Either the spec below should be updated to match, or the engine should be
+> changed to match the spec. **This needs a decision.** The worked examples in
+> §6.6 and §6.7 follow the spec, not the code.
 
 The winner (boat with the lowest effective elapsed time) is treated specially. In a race that already ran long, the penalty has effectively been absorbed by the long elapsed time and the winner deserves no give-back. In a short race the penalty is large relative to elapsed time, so the winner gets a partial give-back. A `winner_factor` interpolates between these regimes from the actual median elapsed time:
 
@@ -394,25 +432,33 @@ A positive `Δsᵢ` (penalty) increases the TCF, which pushes the boat's start t
    f. For each boat, compute net `Δsᵢ` and convert to `new_TCFᵢ` using the configured `V₀` and the race's back-calculated `D_race`.
    g. Save new TCFs as input for the next race.
 
-### 8.1 Local TCF history (`data/store/race-tcfs/{raceId}.json`)
+### 8.1 Per-race handicap history (`data/store/entrants/{raceId}.json`)
 
-SailSys only stores the *latest* TCF for each boat — once race N+1 has been processed, SailSys's view of race N's TCFs is gone. To preserve a season-long audit trail, sail-jinx writes a local per-race snapshot under `data/store/race-tcfs/{raceId}.json` containing `{raceId, savedAt, source, sourceRaceId, tcfs:[{boatId,value,spinnakerType}]}`.
+Each race's entrant list carries the TCF every boat sailed that race on. That
+file *is* the handicap history: processing race 5 writes race 6's entrants and
+cannot disturb what race 4 says.
 
-Snapshots are written from two paths:
+```json
+{ "raceId": "r-1d33e9", "savedAt": "...", "tcfSource": "CARRIED_FORWARD",
+  "sourceRaceId": "r-6028", "sourceRaceNumber": 1,
+  "entrants": [ { "boatId": "b-07", "sailNumber": "AUS9", "name": "Quick Silver",
+                  "tcf": 1.0836, "entryType": "ROSTER" } ] }
+```
 
-- **`PROCESS_HANDICAPS`** — when Save Handicaps is pressed on race N, the server writes race N+1's snapshot from `Adjustment.newTcf`. No SailSys push happens at this point; the new TCFs only land in SailSys when the admin reviews them on race N+1.
-- **`MANUAL_EDIT`** — when an admin edits a TCF cell in the entrants table and clicks Save, the snapshot is written for the *current* race and then immediately pushed to SailSys via `PUT /races/{raceId}/handicaps` (one bulk round-trip, see `wiki/sailsys-api-reference.md` §6 "Step 2 alternative").
+`tcfSource` records where the handicaps came from — `ROSTER` for the first race
+of a series, `CARRIED_FORWARD` from the previous race's processing, or
+`MANUAL_EDIT` once an admin has typed one. The race page shows it as
+"handicaps carried forward from race N".
 
-On the race page, the displayed TCF is `dirtyTcf → local snapshot → SailSys` in that order. Past races therefore keep their historical TCFs in the UI even after SailSys overwrites; this is by design.
+Earlier versions needed a *separate* snapshot file for this, because SailSys
+owned the handicaps and only ever stored the latest value. With the entrants
+local there is nothing to shadow, and a manual edit to one boat is structurally
+incapable of dropping the TCFs carried forward for the rest of the fleet.
 
-**Mismatch banner.** When the user opens the **earliest race in the series with `resultStatus < 2`** (i.e. the next race to be sailed) and the snapshot's TCFs differ from SailSys's current ones, the entrants page surfaces a warning banner with two buttons:
-
-- **Push to SailSys** — POSTs `/api/races/{raceId}/push-handicaps`, which loads the snapshot, overlays it onto the SailSys entrants payload, and does one bulk PUT. Banner disappears on reload (snapshot now matches SailSys).
-- **Reset** — DELETEs `/api/races/{raceId}/tcf-snapshot`, dropping the local override. Banner disappears and the display reverts to SailSys's values.
-
-The banner intentionally fires on the *one* race that's about to be sailed; opening a past race that happens to have a snapshot just displays it silently.
-
----
+**Locking.** Saving handicaps writes `adjustments/{raceId}.json`, and the
+presence of that file is what locks the race — times and TCFs stop being
+editable, because changing them would make the saved adjustments, and the next
+race's handicaps, a lie. Unlocking deletes it. There is no stored status field.
 
 ## 9. Practical notes and edge cases
 
@@ -451,88 +497,97 @@ All values revisable after the first season's data.
 
 ---
 
-## 11. Implementation plan
+## 11. Implementation
 
-### 11.1 Technology stack
-
-The application is a self-contained Java server, modelled on the sailing-pf project (https://github.com/gregw/sailing-pf). Key technology choices:
+Self-contained Java server, modelled on
+[sailing-pf](https://github.com/gregw/sailing-pf).
 
 | Concern | Choice |
 |---|---|
-| HTTP server | Jetty (embedded) |
-| HTTP client | Jetty HttpClient (for SailSys API calls) |
-| Front end | Plain HTML + JavaScript, served as static resources from the Jetty server |
-| Configuration | YAML file (`config.yaml`) loaded at startup |
-| Persistence | JSON files on disk (one per logical entity: boats, races, results, audit) |
+| HTTP server | Jetty 12 (embedded) |
+| HTTP client | **none** — sail-jinx makes no outbound calls |
+| Front end | Plain HTML + JavaScript, served as static resources |
+| Configuration | YAML (`data/config/config.yaml`) |
+| Persistence | JSON files on disk, one per logical entity |
 | Build | Maven |
-| Target runtime | Local Linux or Windows JVM; deployable to Google App Engine standard (Java 21) or similar PaaS |
 
-No Google Sheets, no Apps Script, no database.
+No database, no framework, no external service.
 
-### 11.2 Application structure
+### 11.1 Where the algorithm lives
+
+Split deliberately in two:
+
+- **`pursuit/PursuitHandicapEngine.java`** does the arithmetic of §§4, 6 and 7 —
+  start times, the penalty pool, the redistribution, and the conversion back
+  into TCF changes. Pure: immutable inputs, new values out, no side effects.
+- **`static/scoring.js`** does §5 — effective start, OCS, scored and corrected
+  finish, places, and the engine input. It runs in the browser because that is
+  where the unsaved edits and flag overrides are, and both the race page and the
+  printed finish report build a scorer from it so the two cannot disagree.
+
+`POST /api/races/{id}/process-handicaps` therefore takes a client-supplied
+snapshot rather than reading the store.
+
+`static/scoring-test.html` is the executable specification for the JavaScript
+half; `PursuitHandicapEngineTest` for the Java half.
+
+### 11.2 Store layout
 
 ```
-myc-twilight/
-  config.yaml                  # YAML config: SailSys credentials, series IDs, algorithm params
-  data/
-    boats.json                 # Fleet state: name, sail number, starting PF, current TCF
-    races.json                 # Race list: date, t_target_elapsed, t_earliest_start, status
-    results.json               # Per-race results: boat, finish status, elapsed time
-    audit.json                 # Per-race trace of every TCF adjustment
-  src/
-    main/java/...
-      Server.java              # Jetty startup, static resource handler, REST API routes
-      SailSysClient.java       # SailSys REST API integration (sessiontoken auth)
-      HandicapEngine.java      # Pure algorithm: TCF calculation, start times, adjustments
-      model/                   # POJOs for Boat, Race, Result, AuditEntry
-      store/                   # JSON read/write for each data file
-    main/resources/
-      static/                  # HTML, CSS, JS front end
-  pom.xml
+data/store/
+  boats.json                  # fleet register; currentTcf is a seed, not authoritative
+  series.json  races.json
+  roster/{seriesId}.json      # who is in for the season + starting TCFs
+  entrants/{raceId}.json      # who is in this race AND the TCF it was sailed on (§8.1)
+  start-sheet/{raceId}.json   # the published stagger
+  race-times/{raceId}.json    # came / actual start / finish, as typed
+  adjustments/{raceId}.json   # saved handicap output — also the race lock (§8.1)
+  audit.json  journal/        # history
 ```
 
-### 11.3 Server API (internal REST)
+This is the only copy of a season, so writes are atomic (`.tmp` + rename), every
+mutation is journalled, and a corrupt file is reported and skipped rather than
+being allowed to stop the server.
 
-The Jetty server exposes a small REST API consumed by the HTML front end:
+### 11.3 Server API
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/boats` | List fleet with current TCFs |
-| GET | `/api/races` | List races |
-| GET | `/api/races/{id}/startTimes` | Compute and return start sheet for a race |
-| POST | `/api/races/{id}/results` | Submit finish order and elapsed times |
-| POST | `/api/races/{id}/process` | Run post-race TCF update, write audit entry |
-| POST | `/api/races/{id}/push` | Push updated TCFs to SailSys (dry-run flag supported) |
-| GET | `/api/audit` | Full audit log |
+| GET | `/api/boats`, `/api/series`, `/api/races` | the local entities |
+| GET | `/api/races/{id}` | everything the race page needs, in one call |
+| POST | `/api/races/{id}/entrants/seed` | seed from the roster or the previous race |
+| POST | `/api/races/{id}/start-times` | compute and publish the stagger (§4) |
+| POST | `/api/races/{id}/course-plan` | target duration → course length (§7.1) |
+| POST | `/api/races/{id}/process-handicaps` | run the engine; computes, saves nothing |
+| POST | `/api/races/{id}/save-handicaps` | save, and carry TCFs to the next race |
+| DELETE | `/api/races/{id}/adjustments` | unlock for reprocessing |
+| GET | `/api/audit` | the audit log |
 
-### 11.4 SailSys integration
+### 11.4 Getting results out
 
-SailSys write integration uses the reverse-engineered REST API documented in `sailsys-api-reference.md`. The `SailSysClient` class uses Jetty HttpClient with `sessiontoken` auth, PUT per boat. Read-back verification after every write. Conservative pacing (200-500ms) between writes. Dry-run by default, with explicit confirm required before live push.
+There is no integration. Two printable reports — a start sheet
+(`Sail # · Boat · Offset · Start`) and a finish sheet
+(`Pl · Sail # · Boat · Finish · Corrected · Flags`) — are transcribed into
+SailSys by hand. See §5.1 on why `Corrected` omits the OCS penalty.
 
-Fallback if SailSys write integration is blocked: the `/api/races/{id}/startTimes` endpoint returns a printable start sheet. The local JSON store remains the source of truth either way.
-
-### 11.5 Configuration file shape
+### 11.5 Configuration
 
 ```yaml
-sailsys:
-  email: "user@example.com"
-  password: "secret"
-  seriesId: 4915
-  clubId: 23
+club:
+  name: "Manly Yacht Club"
+  timezone: "Australia/Sydney"     # used to compute local sunset
 
 algorithm:
-  penaltyList: [5, 4, 3, 2, 1]
-  idealRaceLength: 90
+  penaltyList: [6, 4, 2]
+  idealRaceDuration: 90
   dnfAllowance: 5
   earliestStart: "18:00"
+  limitBySunset: false
+  v0knots: 5.5
 
 server:
   port: 8080
-  dataDir: "./data"
 ```
 
-Credentials stay in `config.yaml` on the local machine; the file is not committed to source control.
-
----
-
-*Document version: draft 3, revised implementation stack.*
+A series may override the whole `algorithm` block via the Series page; the
+override is stored in `data/store/series-config/{seriesId}.json`.
