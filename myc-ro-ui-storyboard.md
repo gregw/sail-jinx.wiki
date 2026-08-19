@@ -9,8 +9,32 @@ in here talks to another system.
 
 ### Boats — the fleet register
 
-`/boats.html`. Roughly forty rows: sail number, name, division (display only),
-spinnaker, and a starting TCF. Add, edit, retire.
+`/boats.html`. Roughly forty rows: sail number, name, design, division (display
+only), spinnaker, and a starting TCF. Add, edit, retire.
+
+**Bulk import.** *Import from CSV* takes a pasted list or a file. The first row
+must be the headings; their order does not matter, the usual spellings are
+understood (`sail`, `sail no`, `boat`, `class`, `handicap`…), and columns that
+are not recognised are reported rather than refused. Every column is optional.
+
+**Preview** first — it runs the import without writing anything and reports what
+each row would do. The results are worth reading rather than skimming:
+
+| Result | Means |
+|---|---|
+| added | a new boat |
+| already registered | recognised; nothing changed |
+| design added | the boat was registered without a design and this list supplied it |
+| matched under another name | recognised through a different spelling, now recorded |
+| needs a decision | two different designs claim this sail number and name |
+
+Importing the same list twice is safe: the second run matches every boat rather
+than duplicating it.
+
+**Designs** are never entered directly. One comes into existence because someone
+typed it into a boat, and a boat with no design shows a dash — a normal state,
+not a gap to fill. The design forms part of the boat's id, so it is fixed once
+set; a correction goes in `data/config/design.yaml`.
 
 Retiring sets a flag rather than deleting — races the boat has already sailed
 still have to render its name and sail number.

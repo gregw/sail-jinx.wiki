@@ -31,6 +31,24 @@ results and handicaps back over the SailSys API. That implementation is
 preserved on the `backed-by-sailsys` branch and is not maintained;
 [the API reference](sailsys-api-reference) is kept only as a record of it.
 
+## Knowing which boat is which
+
+Boats are identified the same way as in
+[sailing-pf](https://github.com/gregw/sailing-pf), which analyses this fleet's
+performance across clubs. The same hull entered in both systems gets the same id
+(`9-quicksilver-j24`), and the two share a hand-maintained list of equivalences,
+so a discovery in one is usable in the other.
+
+The register therefore recognises a boat however it was written down: `AUS1234`,
+`AUS01234` and `1234` are one boat; `Foobar - GM` is `Foobar`; `Sticky`,
+`Sticky 2` and `Sticky II` collapse together under one sail number. Sponsor
+names and old sail numbers are recorded in `data/config/aliases.yaml` as they
+turn up.
+
+Designs are learned, not managed — one exists because somebody typed it while
+entering a boat. A boat registered without a design is upgraded in place when a
+later entry supplies it, rather than becoming a second boat.
+
 ## Your data is the only copy
 
 Everything lives in `data/store/` as readable JSON. There is no longer a SailSys
