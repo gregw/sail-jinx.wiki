@@ -9,13 +9,23 @@ in here talks to another system.
 
 ### Boats — the fleet register
 
-`/boats.html`. Roughly forty rows: sail number, name, design, division (display
-only), spinnaker, and a starting TCF. Add, edit, retire.
+`/boats.html`. Roughly forty rows: sail number, name, design, notes. Add, edit,
+retire.
+
+**Handicap, division and spinnaker are not on this page.** A boat does not have a
+TCF — it has one for a given series, and a different one by the end of it, and the
+same hull can sail one season in Division 1 with a kite and the next in Division 2
+without. Those are set on the series roster.
 
 **Bulk import.** *Import from CSV* takes a pasted list or a file. The first row
 must be the headings; their order does not matter, the usual spellings are
 understood (`sail`, `sail no`, `boat`, `class`, `handicap`…), and columns that
 are not recognised are reported rather than refused. Every column is optional.
+
+Choose a series in the panel and the list's TCF, division and spinnaker columns
+build that season's roster too. Leave it on "register only" and the boats are
+still added — those columns are reported as not applied rather than written onto
+the register, where they do not belong.
 
 **Preview** first — it runs the import without writing anything and reports what
 each row would do. The results are worth reading rather than skimming:
@@ -47,8 +57,9 @@ up later without having to remember who was who.
 `/series.html` — create the season. From there:
 
 - **Roster** (`/roster.html?seriesId=…`) — tick the boats in for the season and
-  set the TCF each one starts on. Defaults to the register's seed value, so
-  entering the fleet is one click per boat.
+  set the terms each one enters on: its starting TCF, its division, and whether
+  it flies a kite. A boat joining starts on 1.0 until you say otherwise; there is
+  no "the boat's TCF" to inherit, because a handicap belongs to the entry.
 - **Handicap settings** — per-series overrides of the algorithm parameters
   (penalties, ideal duration, DNF allowance, earliest start, V₀, sunset cap).
   Falls back to the club defaults in `config.yaml`; "Restore defaults" puts them
