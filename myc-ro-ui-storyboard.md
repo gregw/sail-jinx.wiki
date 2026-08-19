@@ -82,10 +82,18 @@ The first race of a series seeds from the roster; every later race carries
 forward the previous race's entrants **at their new handicaps**. Either way the
 fleet is already there — press **Seed entrants** and it fills in.
 
-**A boat that turns up unexpectedly** goes in through the Add a boat box. Type a
-sail number or name; it filters the register as you type, ignoring case,
-spacing, punctuation and leading zeros, because that is how visiting boats get
-written down. Three outcomes:
+**A boat that turns up unexpectedly** goes in through the three Add a boat
+fields — sail number, name, design. Type in whichever you know; each suggests
+from its own column, narrowed by whatever is in the others. Picking a suggestion
+in any of them fills the other two.
+
+Matching ignores case, spacing, punctuation and leading zeros, because that is
+how visiting boats get written down. Once the fields name a boat the register
+already has, only **Add from register** is offered — the other two are for boats
+it does not have, and offering all three is how one hull ends up registered
+twice. A boat already in this race offers none of them.
+
+Three outcomes:
 
 | Button | Use when | Effect |
 |---|---|---|
