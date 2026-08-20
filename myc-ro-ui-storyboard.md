@@ -109,7 +109,8 @@ racing tonight.
 ### 2. Setup and start times
 
 Set the **target elapsed time** (how long you want the race to take) and confirm
-the **earliest start** (the slowest boat's gun, usually 18:00).
+the **earliest start** (the slowest boat's gun, usually 18:00). Computing the
+start times stores both, so there is nothing separate to save.
 
 There is no course length to set — that is a judgement made on the water from the
 breeze, and the app's business is how long the race is meant to take.
@@ -145,11 +146,15 @@ The entrants table, with a column for each thing you need:
 
 - **Came** — tick as boats show up. Clearing it clears their times too: a boat
   that never came cannot have a start or a finish.
-- **Actual Start** / **Actual Finish** — type `HH:MM:SS`, or hit **NOW**. The
-  field prefills the likely minute so you only key the seconds; for finishes
-  that is the minute of the last finish, because a pursuit fleet arrives
-  bunched. The **NOW** button in the header stamps every empty cell in the
-  column at once — for a general recall or a mass start.
+- **Actual Start** / **Actual Finish** — type `HH:MM:SS`, or hit **NOW**.
+  Clicking into an empty box fills in the likely minute and puts the caret in
+  the seconds, so two keystrokes complete the time; for finishes the minute comes
+  from the last finish recorded, because a pursuit fleet arrives bunched. **Up
+  and down arrows** nudge whichever segment the caret is in — one second in the
+  seconds, one minute in the minutes — which is how a mis-keyed capture is fixed
+  without retyping it. A box you click into and leave without changing anything
+  is cleared again, so an idle click never records a time. The **NOW** button in
+  the header stamps every empty cell in the column at once.
 - **Late** — how far off the gun the boat was. Negative means early.
 - **Flags** — click the cell. Most flags derive themselves from the times
   (DNC for a boat that never came, DNF/DNS for one that came but did not finish,
@@ -192,14 +197,14 @@ entrant.
 
 ### 5. Handicaps
 
-**Process handicaps** runs the algorithm and fills in the **Adjustment** column —
-each boat's signed time change, with the new TCF in the tooltip. Nothing is
-saved yet, so you can look before you commit.
+**Process handicaps** runs the algorithm, saves the adjustments, and seeds the
+*next* race's entrants at their new TCFs — one step. Any unsaved times are
+written first, so the stored handicaps were computed from the times on disk.
 
-**Save & carry forward** writes the adjustments and seeds the *next* race's
-entrants at their new TCFs. From that moment the race is **locked**: times and
-TCFs stop being editable, because changing them would make the saved
-adjustments — and the next race's handicaps — a lie.
+From that moment the race is **locked**: times and TCFs stop being editable,
+because changing them would make the saved adjustments — and the next race's
+handicaps — a lie. The Adjustment column shows each boat's signed time change,
+with the new TCF in the tooltip.
 
 **Unlock race** discards the saved adjustments so it can be redone. The next
 race keeps the handicaps it was already given until you process again; nothing
