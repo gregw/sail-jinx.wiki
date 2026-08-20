@@ -111,17 +111,23 @@ racing tonight.
 Set the **target elapsed time** (how long you want the race to take) and confirm
 the **earliest start** (the slowest boat's gun, usually 18:00).
 
-**Calculate** turns the target duration into a course length: a boat sails
-`TCF × V₀ × hours`, sized to the slowest boat in the fleet. If the series has
-`limitBySunset` on, the duration is capped so the fleet is expected to be home
-by sundown, and the page says so.
+There is no course length to set — that is a judgement made on the water from the
+breeze, and the app's business is how long the race is meant to take.
+
+If the series has `limitBySunset` on, the panel shows sunset and how much daylight
+that leaves, and computing the start times caps the target so the fleet is expected
+home by sundown. If sunset falls before the earliest start, it refuses rather than
+capping to nothing — move the start earlier, or turn the limit off.
 
 **Compute start times** produces the stagger (wiki §4) — slowest boat on the
 earliest start, everyone else behind by their handicap. It is stored, not
 recomputed on the fly: once the fleet has been told when it starts, editing a
 TCF must not silently move anybody's gun. Recomputing asks for confirmation.
 
-**Start sheet ▸** opens the printable report:
+**Start sheet ▸** opens the printable report. Its columns sort — click a heading
+for sail number or name when somebody is asking about one boat, click again to
+reverse, and a third time to return to start order, which is the order the guns
+fire in and what prints by default:
 
 ```
 Sail #   Boat             Offset   Start
@@ -149,6 +155,9 @@ The entrants table, with a column for each thing you need:
   (DNC for a boat that never came, DNF/DNS for one that came but did not finish,
   OCS for one that crossed early); the popover is for overriding that. An
   explicit RET suppresses the derived DNF.
+- **Casual** — tick it for a boat that turned up but is not on the season roster.
+  It races and is handicapped like anyone else, but it is *not* carried into next
+  week's race; otherwise a boat nobody expects appears on a printed start sheet.
 - **Duty boat** — the selector above the table. Gets AVG and is scored on
   average points; its own times are ignored.
 
