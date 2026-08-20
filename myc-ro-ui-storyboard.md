@@ -17,34 +17,30 @@ TCF — it has one for a given series, and a different one by the end of it, and
 same hull can sail one season in Division 1 with a kite and the next in Division 2
 without. Those are set on the series roster.
 
-**Bulk import.** *Import from CSV* takes a pasted list or a file. The first row
-must be the headings; their order does not matter, the usual spellings are
-understood (`sail`, `sail no`, `boat`, `class`, `handicap`…), and columns that
-are not recognised are reported rather than refused. Every column is optional.
-
-Choose a series in the panel and the list's TCF, division and spinnaker columns
-build that season's roster too. Leave it on "register only" and the boats are
-still added — those columns are reported as not applied rather than written onto
-the register, where they do not belong.
+**Bulk import.** *Import fleet (JSON)* takes a sailing-pf handicap export —
+`handicaps-YYYY-MM-DD.json` — pasted or chosen as a file. Only the identity is
+read: sail number, name, and the design carried in the export's boat id.
+**Handicap and variant are ignored**, because a boat has neither; those come in
+through the race page instead.
 
 **Preview** first — it runs the import without writing anything and reports what
-each row would do. The results are worth reading rather than skimming:
+each row would do:
 
 | Result | Means |
 |---|---|
 | added | a new boat |
 | already registered | recognised; nothing changed |
-| design added | the boat was registered without a design and this list supplied it |
-| matched under another name | recognised through a different spelling, now recorded |
+| design added | the boat was held without a design and the export supplied it |
+| matched under another name | recognised through the alias file |
 | needs a decision | two different designs claim this sail number and name |
 
-Importing the same list twice is safe: the second run matches every boat rather
-than duplicating it.
+Importing the same file twice is safe: the second run matches every boat rather
+than duplicating it, on the boat id alone.
 
 **Designs** are never entered directly. One comes into existence because someone
-typed it into a boat, and a boat with no design shows a dash — a normal state,
-not a gap to fill. The design forms part of the boat's id, so it is fixed once
-set; a correction goes in `data/config/design.yaml`.
+typed it into a boat or it arrived in an export's id, and a boat with no design
+shows a dash — a normal state, not a gap to fill. The design forms part of the
+boat's id, so it is fixed once set; a correction goes in `data/config/design.yaml`.
 
 Retiring sets a flag rather than deleting — races the boat has already sailed
 still have to render its name and sail number.
@@ -100,6 +96,15 @@ Three outcomes:
 | **Add from register** | it is one of ours, or a known visitor | entered at its register TCF |
 | **Add & register** | new boat that will probably be back | added to the register (flagged casual) *and* entered |
 | **One-off only** | a visitor passing through | entered for this race only — no register entry, no handicap carried forward |
+
+Boats added this way enter on a TCF of 1.0000, editable in the table.
+
+**A whole fleet at once** goes in through *Add entrants from JSON*, which takes
+the same sailing-pf export as the Boats page but uses the numbers in it: each
+boat's handicap becomes its TCF for this race, and its variant sets spinnaker.
+Boats already entered have their TCF updated and keep their place; boats missing
+from the file are left alone, because a handicap export does not say who is
+racing tonight.
 
 ### 2. Setup and start times
 
