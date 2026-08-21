@@ -128,15 +128,15 @@ Set the **target elapsed time** (how long you want the race to take) and confirm
 the **earliest start** (the slowest boat's gun, usually 18:00). Computing the
 start times stores both, so there is nothing separate to save.
 
-Both sit on one line and both are `HH:MM` time controls. The duration is a duration
-in a control meant for a clock time — the value it reports is always 24-hour, which
-is all the page reads, but a browser whose locale is 12-hour will show ninety
-minutes as "01:30 am". Right number, wrong way of saying it.
+Both sit on one line and both are typed as `HH:MM` — no picker. They take `6:05`
+and `1800` as readily as `18:00`, and the duration also takes a plain `90`.
 
-**Once start times are published, all three close** — the two boxes and the button.
-The fleet has been told when it starts, and moving a gun after that needs a reason.
-The reason that counts is the entrant list changing, so they reopen when entrants
-are edited *and saved*, and close again the moment new times are published.
+**Publishing start times closes everything that feeds them**: the two boxes, the
+Compute button, the TCF column and the add-a-boat form. Each of those changes a gun
+the fleet has already been told, and a boat added afterwards has no gun at all.
+**Unlock starts**, beside the disabled button, reopens them. It discards nothing and
+moves nobody — the published sheet stands until Compute start times replaces it — so
+unlike unlocking results it does not ask twice.
 
 There is no course length to set — that is a judgement made on the water from the
 breeze, and the app's business is how long the race is meant to take.
@@ -195,7 +195,9 @@ The entrants table, with a column for each thing you need:
   average points; its own times are ignored.
 
 Sort by clicking a header (shift-click to add a second key), or drag rows into
-whatever order you want to watch them in.
+whatever order you want to watch them in. **Empty cells always sort last**, in both
+directions: a boat with no Late is not the earliest away when the column is reversed,
+it simply has not started.
 
 The tick boxes under the heading shrink the table as the race resolves: **Hide
 didn't come**, **Hide finished**, **Hide details** and **Hide NOW** (the last two
@@ -211,6 +213,12 @@ then finish — and finally corrected finish, scored finish, scored elapsed, fla
 place and adjustment. **Spin** appears only in a mixed series, since in any other
 kind every boat gives the same answer. It is display only: the Jinx handicap does
 not separate spinnaker from non-spinnaker boats, the TCF absorbs it.
+
+A dash there means **nobody has said**, and that is a normal state rather than a gap
+to fill. A design marked `noSpinnaker` gives NS, because a cat rig genuinely cannot
+fly one; the absence of that mark is not the opposite fact, so it gives nothing. The
+value arrives from the roster, from the series policy where the series is one-way,
+or from the variant in a `handicaps-*.json` import.
 
 ### The NOW log
 
@@ -258,18 +266,26 @@ entrant.
 
 **Process handicaps** runs the algorithm, saves the adjustments, and seeds the
 *next* race's entrants at their new TCFs — one step. Any unsaved times are
-written first, so the stored handicaps were computed from the times on disk. What
-it did is reported in the notice box at the top of the page. **Finish sheet ▸**
-sits beside it.
+written first, so the stored handicaps were computed from the times on disk.
+**Finish sheet ▸** sits beside it.
+
+Every action reports into the **one notice box at the top of the page** — what was
+computed, what was saved, what went wrong. Those notices describe something that has
+just happened, so they are allowed to disappear on reload; what replaces them is the
+race's derived status, which is always true.
 
 From that moment the race is **locked**: times and TCFs stop being editable,
 because changing them would make the saved adjustments — and the next race's
 handicaps — a lie. The Adjustment column shows each boat's signed time change,
 with the new TCF in the tooltip.
 
-**Unlock race** discards the saved adjustments so it can be redone. The next
+**Unlock results** discards the saved adjustments so they can be redone. The next
 race keeps the handicaps it was already given until you process again; nothing
 is rewritten behind your back.
+
+There are two locks and they are not the same. *Starts* close when the stagger is
+published and guard the inputs that produced it. *Results* lock when the handicaps
+are processed and guard the whole race.
 
 ---
 
