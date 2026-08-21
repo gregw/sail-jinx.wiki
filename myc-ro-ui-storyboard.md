@@ -45,8 +45,9 @@ boat's id, so it is fixed once set; a correction goes in `data/config/design.yam
 Retiring sets a flag rather than deleting — races the boat has already sailed
 still have to render its name and sail number.
 
-Boats added on a race night are marked **casual**, so the register can be tidied
-up later without having to remember who was who.
+A boat registered on a race night is marked **casual** unless the race page was
+told it was joining for the season, so the register can be tidied up later
+without having to remember who was who.
 
 ### Series and roster
 
@@ -81,7 +82,10 @@ fleet is already there — press **Seed entrants** and it fills in.
 **A boat that turns up unexpectedly** goes in through the three Add a boat
 fields — sail number, name, design. Type in whichever you know; each suggests
 from its own column, narrowed by whatever is in the others. Picking a suggestion
-in any of them fills the other two.
+in any of them fills the other two. **Boats already in this race are not
+suggested** — they cannot be added twice, so offering one leads nowhere. Typing
+an entered boat's number out in full still recognises it and says so, which is
+the useful answer.
 
 Matching ignores case, spacing, punctuation and leading zeros, because that is
 how visiting boats get written down. Once the fields name a boat the register
@@ -94,8 +98,20 @@ Three outcomes:
 | Button | Use when | Effect |
 |---|---|---|
 | **Add from register** | it is one of ours, or a known visitor | entered at its register TCF |
-| **Add & register** | new boat that will probably be back | added to the register (flagged casual) *and* entered |
+| **Add & register** | new boat that will probably be back | added to the register *and* entered |
 | **One-off only** | a visitor passing through | entered for this race only — no register entry, no handicap carried forward |
+
+The **casual** tick box beside them says which kind of entry the first two make:
+ticked, the boat races and is handicapped normally but is not carried into next
+week; unticked, it is a series entrant and seeds forward. It also sets the
+register flag on a boat added by **Add & register**, so a hull that joins the
+season mid-way is not left labelled a casual.
+
+Its default is what the race number implies — **series entrant in race 1**,
+where the season's fleet is being built and everyone typed in is joining for the
+season, and **casual from race 2 on**, where the fleet already arrives by seeding
+and a boat being typed in by hand is one nobody expected. Either way it is one
+click to say otherwise, and the answer sticks for the next boat added.
 
 Boats added this way enter on a TCF of 1.0000, editable in the table.
 
