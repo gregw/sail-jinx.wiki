@@ -128,11 +128,15 @@ Set the **target elapsed time** (how long you want the race to take) and confirm
 the **earliest start** (the slowest boat's gun, usually 18:00). Computing the
 start times stores both, so there is nothing separate to save.
 
-Both are `HH:MM` boxes. The earliest start is a clock time and uses the browser's
-own time control. The target is a *duration* and does not: a time control renders
-in the locale's clock, and "1:30 am" is the wrong way to say ninety minutes. It
-takes `1:30`, and it also takes a plain `90`, because that is how a target gets
-said out loud.
+Both sit on one line and both are `HH:MM` time controls. The duration is a duration
+in a control meant for a clock time — the value it reports is always 24-hour, which
+is all the page reads, but a browser whose locale is 12-hour will show ninety
+minutes as "01:30 am". Right number, wrong way of saying it.
+
+**Once start times are published, all three close** — the two boxes and the button.
+The fleet has been told when it starts, and moving a gun after that needs a reason.
+The reason that counts is the entrant list changing, so they reopen when entrants
+are edited *and saved*, and close again the moment new times are published.
 
 There is no course length to set — that is a judgement made on the water from the
 breeze, and the app's business is how long the race is meant to take.
@@ -194,10 +198,19 @@ Sort by clicking a header (shift-click to add a second key), or drag rows into
 whatever order you want to watch them in.
 
 The tick boxes under the heading shrink the table as the race resolves: **Hide
-non-starters**, **Hide finished**, **Hide design** and **Hide NOW** (the last two
-on by default — the design is reference material and the NOW buttons only matter
-while boats are actually crossing). They are remembered for as long as the browser
-tab is open, so printing a start sheet and coming back does not reset them.
+didn't come**, **Hide finished**, **Hide details** and **Hide NOW** (the last two
+on by default). *Details* is design, corrected finish and scored elapsed — the
+columns that are reference rather than capture; *NOW* is the buttons and their log,
+which only matter while boats are actually crossing. They are remembered for as
+long as the browser tab is open, so printing a start sheet and coming back does not
+reset them.
+
+The columns run: sail number, boat, design, casual, spin, TCF, allocated start,
+came, then each **NOW button immediately before the box it fills** — start, late,
+then finish — and finally corrected finish, scored finish, scored elapsed, flags,
+place and adjustment. **Spin** appears only in a mixed series, since in any other
+kind every boat gives the same answer. It is display only: the Jinx handicap does
+not separate spinnaker from non-spinnaker boats, the TCF absorbs it.
 
 ### The NOW log
 
