@@ -48,16 +48,33 @@ For each race the Handicapper provides:
 
 | Symbol | Meaning |
 |---|---|
-| `t_target_elapsed` | Target median elapsed time, in minutes. Set from course length and/or seasonal daylight available (eg. 60 minutes early in a Twilight season and 90 minutes at the height of summer). Used to set start times and to calibrate reward weighting. |
+| `t_target_elapsed` | Target median elapsed time, in minutes. Set from seasonal daylight available (eg. 60 minutes early in a Twilight season and 90 at the height of summer). **Used only to set start times** (§4) — it is an estimate made before the race, and the handicap arithmetic afterwards runs on `raceDuration`, the median of what the fleet actually sailed. Do not conflate the two. |
 | `t_earliest_start` | Wall-clock start time of the slowest boat. Default `18:00`. |
 
 ### 3.3 Configuration parameters
 
 | Parameter | Default | Meaning |
 |---|---|---|
-| `penaltyList` | `[5, 4, 3, 2, 1]` | Fixed time penalties in minutes for 1st, 2nd, 3rd... place. Configurable, e.g. `[3, 2, 1]` or `[6, 4, 2]`. |
-| `idealRaceLength` | `90 minutes` | The cross-over race length for the winner's share of the redistribution: at or above this median elapsed the winner gets no give-back; well below it the winner gets up to half of an even share. Also drives the `γ` exponent that shapes how the rest of the pool is spread across non-winners by gap. Set roughly to your expected typical race length for the season. |
+| `variant` | `C` | Shorthand for the two knobs below. Optional; an explicit knob beats the variant it contradicts, with a warning. |
+| `penaltyScaling` | `perHour` | `perHour` reads `penaltyList` as a rate and multiplies by the measured race duration; `fixed` takes the figures as they stand. |
+| `givebackGamma` | `0.0` | How the pool comes back. `0.0` even, `1.0` weighted by elapsed time. Continuous — anything between is legal. |
+| `penaltyList` | `[5, 4, 3, 2, 1]` | Time penalties for 1st, 2nd, 3rd… place. **Minutes per hour of racing** under the default `perHour`; plain minutes under `fixed`. |
 | `dnfAllowance` | `5 minutes` | Added to the longest finisher's elapsed time to produce an effective elapsed time for DNF and RET boats. |
+| `dnfInRaceDuration` | `false` | Whether those DNF/RET times join the median that sets the measured duration. Off by default: a stormy night is when retirements cluster, and their times are an allowance rather than a measurement. |
+| `defaultRaceDuration` | `90 minutes` | The fallback **pre-race** target, used only to publish start times when a race does not carry its own. Never reaches the handicap arithmetic. Accepts the old name `idealRaceDuration`. |
+
+**The four variants are two knobs, not four algorithms.**
+
+| Variant | `penaltyScaling` | `givebackGamma` |
+|---|---|---|
+| A | `fixed` | 0.0 |
+| B | `fixed` | 1.0 |
+| **C** | `perHour` | **0.0** ← default |
+| D | `perHour` | 1.0 |
+
+`givebackGamma` is continuous, so A/B/C/D are the corners of a square rather than a menu. `variant: C` and `penaltyScaling: perHour` + `givebackGamma: 0.0` are the same statement.
+
+**Retired: `idealRaceLength`.** γ used to be derived from it, as `t_target / (t_target + idealRaceLength)`. γ is an explicit knob now. The key also held the default pre-race target, and that job continues under the clearer name `defaultRaceDuration` — one key doing a shaping constant and a default target at once is how the two came to be confused. Old files carrying either spelling still load.
 
 
 ---
@@ -225,175 +242,87 @@ the series standings are scored elsewhere, from the transcribed results.
 
 ## 6. Allocating time adjustments
 
-### 6.1 The penalty pool
+### 6.1 The measured race duration
 
-The penalty pool `P` is the sum of the configured penalty list:
-
-```
-P = sum of penaltyList
-```
-
-For the default `[5, 4, 3, 2, 1]`: `P = 15 minutes`.
-
-### 6.2 Fixed penalties for top finishers
-
-Each boat finishing in a position covered by `penaltyList` receives that penalty added to their next start time:
+Everything below is scaled by `raceDuration`: **the median of the actual elapsed times of the participating finishers**, in minutes.
 
 ```
-penaltyᵢ = penaltyList[position - 1]    (0 if position exceeds list length)
+raceDuration = median over participating finishers of elapsed_i
 ```
 
-There is no cap on the list relative to fleet size. If only 3 boats race with penalties `[5, 4, 3, 2, 1]`, the pool is still 15 minutes (only the first 3 terms apply: `P = 5 + 4 + 3 = 12 minutes`). If all 5 penalty positions are filled, `P = 15 minutes`.
+Three things are deliberately not in that sample:
 
-### 6.3 The winner's share
+- **Casuals** — boats that raced but were not seeded. They take no part in the handicap at all (see §6.2).
+- **DNC, DNS, DSQ** — seeded, but with no time of their own. Frozen, and out of the placings and the giveback too.
+- **DNF and RET** — in the giveback, but out of the median unless `dnfInRaceDuration` is on. Their elapsed time is an allowance (`slowest finisher + dnfAllowance`), not a measurement, and a stormy night is exactly when there are enough of them to drag the median up.
 
-> ⚠️ **This section and §6.4 do not describe what the code does.** The
-> divergence predates the v2 standalone work and is recorded here rather than
-> quietly resolved, because it is a question about the *algorithm's intent*, not
-> about the implementation.
->
-> `PursuitHandicapEngine` applies **no winner factor and no gap anchoring**. It
-> weights every participating boat by its own `elapsedᵢ^γ`, so the pool is
-> shared across the whole fleet with longer-on-the-course boats taking more.
->
-> The reasoning in the code is that in a pursuit race the first boat home is the
-> *slowest* boat in elapsed terms — it got the biggest head start — so a
-> `(elapsedᵢ − e_winner)^γ` gap formula inverts the intended behaviour and
-> concentrates the pool on one boat. Plain `elapsedᵢ^γ` behaves correctly for
-> both pursuit and scratch starts.
->
-> Either the spec below should be updated to match, or the engine should be
-> changed to match the spec. **This needs a decision.** The worked examples in
-> §6.6 and §6.7 follow the spec, not the code.
+`raceDuration` is **not** `t_target`. The target is the pre-race estimate used to publish start times (§4); this is what the fleet actually did. The same `raceDuration` scales the penalties here *and* anchors the TCF conversion in §7, and that identity is what makes the default variant duration-independent — see §7.3.
 
-The winner (boat with the lowest effective elapsed time) is treated specially. In a race that already ran long, the penalty has effectively been absorbed by the long elapsed time and the winner deserves no give-back. In a short race the penalty is large relative to elapsed time, so the winner gets a partial give-back. A `winner_factor` interpolates between these regimes from the actual median elapsed time:
+### 6.2 Penalties for top finishers
 
 ```
-ratio          = median_elapsed / idealRaceLength
-winner_factor  = clamp(1.5 × (1 - ratio), 0, 0.5)
-N              = number of participating boats
-reward_winner  = winner_factor × P / N
+fixed:    penalty_i = penaltyList[rank - 1]
+perHour:  penalty_i = penaltyList[rank - 1] × raceDuration / 60
+
+           (0 where rank exceeds the list length)
+
+P = sum of the penalties actually awarded
 ```
 
-| `median_elapsed / idealRaceLength` | `winner_factor` | Notes |
-|---|---|---|
-| `≥ 1` (median at or above ideal) | `0` | Winner keeps the full penalty. |
-| `= 2/3` (e.g. 60 min, ideal 90) | `0.5` | Winner gets half of an even share. |
-| `< 2/3` | `0.5` | Saturated — no further increase for very short races. |
-| in between (2/3 to 1) | linear ramp | Smooth interpolation. |
+`rank` is the boat's position **among participating finishers**, not its place on the water. An unseeded boat is not in this race's handicap, so it does not occupy a rung: if a casual finishes first, the first seeded boat home still pays the first penalty. The official place is still reported for display.
 
-Ties for fastest split `reward_winner` equally; in the usual case there is one winner.
+There is no cap on the list relative to fleet size: with three boats and `[5, 4, 3, 2, 1]`, only the first three terms apply.
 
-`median_elapsed` is the median across **all** participating boats (finishers' actual + DNF/RET's effective). This makes the factor depend on what actually happened, not on the pre-race target.
+### 6.3 Giving the pool back
 
-### 6.4 Redistribution to the non-winners
-
-The remaining pool is shared across the non-winners, weighted by each boat's **gap from the winner** raised to a power `γ`:
+The whole pool goes back to every participant — the finishers who paid into it and the DNF/RET boats who did not. How it is split is the second knob:
 
 ```
-remaining     = P − Σ reward_winner
-gapᵢ          = eᵢ − e_winner          (≥ 0, equal to 0 for tied winners)
-wᵢ            = gapᵢ^γ                  (= 0 for tied winners)
-rewardᵢ       = remaining × wᵢ / Σwⱼ   (sum over non-winners)
+γ = 0:   reward_i = P / N                                  (even)
+γ > 0:   reward_i = P × elapsed_i^γ / Σ_j elapsed_j^γ      (elapsed-weighted)
 ```
 
-A close-behind 2nd-placer picks up only a tiny share; a DNF at the back of the fleet picks up the most. The trajectory from winner (smallest share) to last (largest share) is smooth and monotonic.
+`N` is the number of participants. At γ = 0 every boat that turned up and raced gets the same credit for being there. At γ = 1 a boat that spent longer on the course draws a larger share. In between is a blend, and legal.
 
-The exponent `γ` is unchanged from earlier versions of the spec — it shapes how aggressively the back of the fleet is rewarded:
+The even case is computed directly rather than as `elapsed^0`. They agree mathematically, but only while every elapsed time is positive, and a boat credited with zero elapsed would leave `0^0` deciding the fleet's handicaps.
 
-```
-γ = t_target_elapsed / (t_target_elapsed + idealRaceLength)
-```
+**There is no winner anchor, and there must not be one.** Earlier drafts of this document described a `winner_factor` and weights based on each boat's *gap from the winner*. That was never implemented, and it is wrong for a pursuit race: the boat in first place is the **slowest** in elapsed terms — it was given the biggest head start — so a gap-from-the-winner formula inverts the intent and piles the pool onto a single boat. Weighting by a boat's own elapsed time works for pursuit and scratch alike, because in both the front of the fleet has the smallest elapsed and so the smallest share.
 
-- At `t_target_elapsed = 0`: `γ = 0`, all gap weights collapse to 1 — pool is split evenly across non-winners.
-- At `t_target_elapsed = idealRaceLength`: `γ = 0.5`, weights are √gap.
-- At `t_target_elapsed ≫ idealRaceLength`: `γ → 1`, weights are nearly linear in gap.
-
-If every participant is tied at the winner's elapsed (no spread at all), `Σwⱼ = 0` and the `remaining` pool is split evenly across the non-winners as a degenerate-case fallback.
-
-### 6.5 Net adjustment
-
-Each boat's net time adjustment is:
+### 6.4 Net adjustment
 
 ```
-Δsᵢ = penaltyᵢ - rewardᵢ
+net_i = penalty_i − reward_i
 ```
 
-A positive `Δsᵢ` means a later start next race (worse). A negative `Δsᵢ` means an earlier start (better).
+`Σ net_i = 0` over the participants, by construction: the pool is distributed in full. The engine asserts it, and every variant is tested for it.
 
-By construction, `Σ Δsᵢ = 0` across all participating boats — the rewards (winner share + non-winner shares) always sum to `P`, so the aggregate fleet start time is conserved.
+A positive `net` means the boat gives time back — its TCF rises and it starts later next week. A negative `net` means it is owed time.
 
-### 6.6 Worked example A — long race (no winner reward)
+### 6.5 Worked example — the default variant, C
 
-Default penalties `[5, 4, 3, 2, 1]`, `t_target_elapsed = 90`, `idealRaceLength = 90`, fleet of 8.
-
-Elapsed (minutes): 85, 90, 95, 100, 105, 110, 115, DNF (effective 120). Median = (100 + 105) / 2 = **102.5**.
+Seven finishers at 85, 90, 95, 100, 105, 110, 115 minutes, plus one DNF, all on TCF 1.0. Penalties `[5, 4, 3, 2, 1]`.
 
 ```
-P             = 15
-ratio         = 102.5 / 90 = 1.139
-winner_factor = clamp(1.5 × (1 - 1.139), 0, 0.5) = 0    ← long race
-reward_winner = 0
-remaining     = 15
+raceDuration = median(85,90,95,100,105,110,115)     = 100 min
+                 (the DNF is not in the sample)
 
-γ             = 90 / (90 + 90) = 0.5
-gapᵢ          = [0, 5, 10, 15, 20, 25, 30, 35]
-wᵢ            = √gapᵢ = [0, 2.24, 3.16, 3.87, 4.47, 5.00, 5.48, 5.92]
-Σwⱼ           = 30.14
+penalties    = [5,4,3,2,1] × 100/60                 = 8.333, 6.667, 5.0, 3.333, 1.667
+P            = 15 × 100/60                          = 25.0 min
 
-Rewards:
- 1st (85):    0.00  ← winner
- 2nd (90):    1.11
- 3rd (95):    1.57
- 4th (100):   1.93
- 5th (105):   2.23
- 6th (110):   2.49
- 7th (115):   2.73
- DNF (120):   2.94
-                Σ = 15.00
+participants = 7 finishers + 1 DNF                  = 8
+reward       = 25.0 / 8                             = 3.125 each   (γ = 0)
 
-Net adjustments:
- 1st:  +5 − 0.00 = +5.00 min
- 2nd:  +4 − 1.11 = +2.89
- 3rd:  +3 − 1.57 = +1.43
- 4th:  +2 − 1.93 = +0.07
- 5th:  +1 − 2.23 = −1.23
- 6th:   0 − 2.49 = −2.49
- 7th:   0 − 2.73 = −2.73
- DNF:   0 − 2.94 = −2.94
-                Σ ≈ 0
+1st place:  net = 8.333 − 3.125                     = +5.208
+DNF:        net = 0     − 3.125                     = −3.125
+
+scale        = raceDuration × TCF_med = 100 × 1.0   = 100
+new_TCF(1st) = 1.0 / (1 − 5.208 / 100)              ≈ 1.05495
+new_TCF(DNF) = 1.0 / (1 + 3.125 / 100)              ≈ 0.96970
 ```
 
-The winner cops the full 5-minute penalty. The DNF recovers the most. 2nd place — only 5 min behind — still pays most of their 4-min penalty.
+Note what does not appear: the target elapsed time. The race may have been planned for 90 minutes or for 120; the arithmetic runs on the 100 the fleet actually took.
 
-### 6.7 Worked example B — short race (winner gets half-share)
-
-Same fleet, `t_target_elapsed = 60`, `idealRaceLength = 90`. Tight finishers: 40, 45, 50, 55, 58, 59, 60, DNF (effective 65). Median = (55 + 58) / 2 = **56.5**.
-
-```
-ratio         = 56.5 / 90 = 0.628    ← short race
-winner_factor = clamp(1.5 × (1 - 0.628), 0, 0.5) = 0.5
-reward_winner = 0.5 × 15 / 8 = 0.9375
-remaining     = 15 − 0.9375 = 14.0625
-
-γ             = 60 / (60 + 90) = 0.4
-gapᵢ          = [0, 5, 10, 15, 18, 19, 20, 25]
-wᵢ            = gapᵢ^0.4 = [0, 1.90, 2.51, 2.95, 3.18, 3.25, 3.31, 3.62]
-Σwⱼ           = 20.73
-
-Rewards:
- 1st (40):   0.938  ← winner factor share
- 2nd (45):   1.291
- 3rd (50):   1.704
- 4th (55):   2.004
- 5th (58):   2.155
- 6th (59):   2.202
- 7th (60):   2.248
- DNF (65):   2.458
-                Σ = 15.00
-```
-
-The winner picks up 0.94 min (about half of the even share of 15/8 = 1.875). 2nd place — only 5 min behind — gets 1.29. The DNF still tops out at 2.46.
+Under **A** the same race gives `P = 15`, `reward = 1.875`, `net(1st) = +3.125`, and `new_TCF(1st) ≈ 1.03226` — a smaller correction, because a flat penalty is a smaller share of a long race.
 
 ---
 
@@ -410,10 +339,20 @@ The conversion measures a time adjustment against the length of the race that pr
 For a boat with current `TCFᵢ` and net adjustment `Δsᵢ` (minutes):
 
 ```
-new_TCFᵢ = TCFᵢ / (1 − Δsᵢ × TCFᵢ / T_race)
-
-where  T_race = median over finishers of (TCF_i × elapsed_i)
+new_TCFᵢ = TCFᵢ / (1 − Δsᵢ × TCFᵢ / (raceDuration × TCF_med))
 ```
+
+`raceDuration` is the §6.1 median of actual elapsed times; `TCF_med` is the median TCF of the participants going into the race. The denominator must stay positive — a penalty large enough to drive it to zero cannot be expressed as a handicap change at all, and the engine refuses rather than emitting a number nobody can explain.
+
+### 7.3 Why C is the default
+
+Take a fleet, and run the same race again with every boat taking twice as long.
+
+Under **C** — per-hour penalties, even giveback — nothing changes. The penalties double because they are a rate; the denominator doubles because it is the same measured duration; the two cancel exactly. A club that lays a long course one week and a short one the next is not quietly applying a bigger correction on the long night.
+
+Under **A** — fixed penalties — the penalties stay put while the denominator doubles, so the correction halves.
+
+Neither is wrong. They are different opinions about what a penalty means: a flat cost for winning, or a cost proportional to the racing it took. C is the default because "the same race, only slower" should not mean "a different handicap system". This is why §6.2's scaling and §7.2's denominator **must be the same measured quantity** — substituting `t_target` in either place breaks the cancellation and makes the handicap depend on a guess made before the race.
 
 A positive `Δsᵢ` (penalty) increases the TCF, which pushes the boat's start time later. A negative `Δsᵢ` (reward) decreases the TCF, pushing the start earlier.
 
@@ -426,13 +365,12 @@ A positive `Δsᵢ` (penalty) increases the TCF, which pushes the boat's start t
 2. **Race.** Run it. Record finish times. Mark DNF / RET / DSQ / DNC as appropriate.
 
 3. **Post-race.**
-   a. Assign effective elapsed times: finishers use actual time; DNF / RET boats use the slowest finisher's time plus `dnfAllowance`. Exclude DSQ and DNC.
-   b. Compute the median effective elapsed across participants; compute `winner_factor = clamp(1.5 × (1 − median/idealRaceLength), 0, 0.5)`.
-   c. Identify the winner(s) (lowest effective elapsed) and assign `reward_winner = winner_factor × P / N` (split equally on ties).
-   d. Compute `γ` from `t_target_elapsed` and `idealRaceLength`. Compute non-winner weights `wᵢ = (eᵢ − e_winner)^γ` and distribute the remaining pool proportionally.
-   e. Apply fixed penalties to top finishers.
-   f. For each boat, compute net `Δsᵢ` and convert to `new_TCFᵢ` using the race's back-calculated `T_race`.
-   g. Save new TCFs as input for the next race.
+   a. Drop the casuals — they raced, but take no part in the handicap. Freeze DSQ, DNC and DNS. Assign effective elapsed times to the rest: finishers their actual time, DNF / RET the slowest finisher's time plus `dnfAllowance`.
+   b. Compute `raceDuration`, the median of the participating finishers' actual elapsed times (§6.1).
+   c. Apply penalties by rank among participating finishers, scaled by `raceDuration` under `perHour` (§6.2). Sum them into the pool `P`.
+   d. Give `P` back over every participant, evenly at γ = 0 or weighted by `elapsed^γ` (§6.3).
+   e. For each boat, `net = penalty − reward`, and convert to `new_TCF` against `raceDuration × TCF_med` (§7.2).
+   f. Save new TCFs as input for the next race.
 
 ### 8.1 Per-race handicap history (`data/store/entrants/{raceId}.json`)
 
@@ -464,7 +402,7 @@ race's handicaps, a lie. Unlocking deletes it. There is no stored status field.
 
 ## 9. Practical notes and edge cases
 
-**Small fleets.** The algorithm degrades gracefully at small fleet sizes. With 1 boat racing alone, there is no non-winner to receive the redistribution, so the entire pool goes to the lone winner via `winner_factor × P / N` — i.e. zero in a long race (boat cops the penalty unchallenged) or half-share in a short race. The "1 boat, 5-min penalty, 5 min back, net zero" property no longer holds; the long-race rule supersedes it.
+**Small fleets.** The algorithm degrades gracefully. With one boat racing alone it pays the first penalty and, being the only participant, receives the whole pool back: `net = 0`, TCF unchanged. That is the right answer — there is nobody to be faster than.
 
 **Rounding.** Start times round to the minute; TCF carries the fractional remainder. A small `Δs` may not change a published start time immediately, but the TCF shift compounds and eventually tips a minute boundary.
 
@@ -472,7 +410,9 @@ race's handicaps, a lie. Unlocking deletes it. There is no stored status field.
 
 **Disqualification.** TCF freezes. DSQ is its own consequence.
 
-**Tuning `idealRaceLength`.** This is the primary tuning knob for how aggressively the back of the fleet is rewarded. Set it to your expected typical race length for the season. A shorter value makes the weighting more elapsed-time-sensitive across the whole season; a longer value keeps it closer to even in most races.
+**Tuning `givebackGamma`.** This is the knob for how much the back of the fleet is favoured. At 0 the pool is shared evenly and the giveback rewards turning up. Raise it towards 1 and boats that spent longer on the course draw more, which flatters the slow end of the fleet; it is a continuous dial, so 0.3 is a real setting and not a broken variant.
+
+**Tuning `penaltyScaling`.** `perHour` makes the correction the same size whatever the night's course; `fixed` makes a long race a gentler one. Choose `fixed` only if the club actively wants a long race to count for less.
 
 **Tuning `penaltyList`.** Heavier lists push podium finishers back further and faster. Lighter lists make the system more forgiving. A good starting point is to ask: how many minutes back should the winner start next race? That is roughly `penaltyList[0] × (1 - 1/N)` for a typical fleet size N.
 
@@ -487,13 +427,19 @@ race's handicaps, a lie. Unlocking deletes it. There is no stored status field.
 Defaults proposed for first-season trial:
 
 ```yaml
-penaltyList:           [5, 4, 3, 2, 1]   # minutes for 1st through 5th
-idealRaceLength:       90                 # minutes; halfway point for reward weighting
-dnfAllowance:          5                  # minutes added to slowest finisher for DNF/RET
-t_earliest_start:      "18:00"
-DNF_RET_treatment:     slowest_finisher + dnfAllowance
-DNC_DSQ_treatment:     freeze TCF
+algorithm:
+  variant:             C                  # A|B|C|D — shorthand for the two knobs below
+  penaltyScaling:      perHour            # perHour | fixed
+  givebackGamma:       0.0                # 0.0 even .. 1.0 elapsed-weighted
+
+  penaltyList:         [5, 4, 3, 2, 1]    # per hour of racing, under perHour
+  dnfAllowance:        5                  # minutes added to slowest finisher for DNF/RET
+  dnfInRaceDuration:   false              # keep retirements out of the measured median
+  defaultRaceDuration: 90                 # pre-race target only; never the arithmetic
+  earliestStart:       "18:00"
 ```
+
+`DNF`/`RET` are scored at `slowest_finisher + dnfAllowance`; `DNC`, `DNS` and `DSQ` freeze the TCF; casuals are left out of the handicap entirely.
 
 All values revisable after the first season's data.
 
