@@ -67,7 +67,7 @@ algorithm and spinnaker policy alongside its race and roster counts. From there:
   it flies a kite. A boat joining starts on 1.0 until you say otherwise; there is
   no "the boat's TCF" to inherit, because a handicap belongs to the entry.
 - **Handicap settings** — per-series overrides of the algorithm parameters
-  (penalties, ideal duration, DNF allowance, earliest start, V₀, sunset cap).
+  (penalties, ideal duration, DNF allowance, earliest start, sunset cap).
   Falls back to the club defaults in `config.yaml`; "Restore defaults" puts them
   back.
 

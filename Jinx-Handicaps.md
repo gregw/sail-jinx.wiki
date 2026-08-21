@@ -399,19 +399,21 @@ The winner picks up 0.94 min (about half of the even share of 15/8 = 1.875). 2nd
 
 ## 7. Converting time adjustments back into TCF changes
 
-### 7.1 V₀ (configured)
+### 7.1 The scale: how long the race was
 
-The TCF conversion needs `V₀`, the speed (in knots) at which a notional 1.000-TCF boat is assumed to sail. `V₀` is a **configuration value**, not something Jinx measures: it defaults to `5.5` kn (system default in `config.yaml` under `algorithm.v0knots`) and may be overridden per series via the Series Configure form. The same `V₀` is used to size a division's course from a target race duration (`course = slowestTcf × V₀ × hours`) and to convert post-race time adjustments into new TCFs.
+The conversion measures a time adjustment against the length of the race that produced it. That length is `T_race`, **the median over finishers of `TCF_i × elapsed_i`** — the race expressed in minutes of a notional 1.000-TCF boat. It is back-calculated from what actually happened rather than taken from the pre-race target, and the median rather than the mean so one boat that parked in a hole does not stretch the scale.
+
+> **Retired: V₀.** Earlier versions of this document wrote §7.1 in nautical miles, by way of a configured `V₀` — the speed of a notional 1.000-TCF boat, `algorithm.v0knots`, defaulting to 5.5 kn. That form is `D_race = median(TCF_i × V₀ × E_i / 60)` and `new_TCF = TCF / (1 − Δs × TCF × V₀ / (60 × D_race))`. It gives the same answers, because `V₀` is a positive constant: it passes through the median and then divides straight back out. It never reached the result, and its other job — sizing a course from a target duration — went when course length did. It is no longer configured. Old `config.yaml` and `series-config/*.json` files carrying the key still load; it is ignored.
 
 ### 7.2 Formula
 
-For a boat with current `TCFᵢ` and net adjustment `Δsᵢ` (minutes), with the configured `V₀` and `D_race` the course length of the race just sailed (nautical miles):
+For a boat with current `TCFᵢ` and net adjustment `Δsᵢ` (minutes):
 
 ```
-new_TCFᵢ = TCFᵢ / (1 − Δsᵢ × TCFᵢ × V₀ / (60 × D_race))
-```
+new_TCFᵢ = TCFᵢ / (1 − Δsᵢ × TCFᵢ / T_race)
 
-`D_race` is back-calculated from the actual race: each finisher's `D_i = TCF_i × V₀ × elapsed_i / 60` is the distance that boat would have sailed if its actual speed matched the predicted `TCF_i × V₀`. The median of these per-finisher estimates is taken as `D_race`. This anchors the formula to what actually happened rather than to a pre-race target.
+where  T_race = median over finishers of (TCF_i × elapsed_i)
+```
 
 A positive `Δsᵢ` (penalty) increases the TCF, which pushes the boat's start time later. A negative `Δsᵢ` (reward) decreases the TCF, pushing the start earlier.
 
@@ -429,7 +431,7 @@ A positive `Δsᵢ` (penalty) increases the TCF, which pushes the boat's start t
    c. Identify the winner(s) (lowest effective elapsed) and assign `reward_winner = winner_factor × P / N` (split equally on ties).
    d. Compute `γ` from `t_target_elapsed` and `idealRaceLength`. Compute non-winner weights `wᵢ = (eᵢ − e_winner)^γ` and distribute the remaining pool proportionally.
    e. Apply fixed penalties to top finishers.
-   f. For each boat, compute net `Δsᵢ` and convert to `new_TCFᵢ` using the configured `V₀` and the race's back-calculated `D_race`.
+   f. For each boat, compute net `Δsᵢ` and convert to `new_TCFᵢ` using the race's back-calculated `T_race`.
    g. Save new TCFs as input for the next race.
 
 ### 8.1 Per-race handicap history (`data/store/entrants/{raceId}.json`)
@@ -583,7 +585,6 @@ algorithm:
   dnfAllowance: 5
   earliestStart: "18:00"
   limitBySunset: false
-  v0knots: 5.5
 
 server:
   port: 8080
