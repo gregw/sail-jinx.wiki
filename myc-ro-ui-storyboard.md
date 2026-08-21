@@ -51,8 +51,17 @@ without having to remember who was who.
 
 ### Series and roster
 
-`/series.html` — create the season. From there:
+`/series.html` — create the season. The table shows each series' format, handicap
+algorithm and spinnaker policy alongside its race and roster counts. From there:
 
+- **Edit** — the same four fields the series was created with: name, spinnaker
+  policy, race format, handicap algorithm. **Renaming is safe.** The id is minted
+  from the name *once*, at creation, and an edit keeps the id it was given, so the
+  races, roster and handicap settings hanging off it stay attached. The consequence
+  is that a long-lived series can carry an id that no longer resembles its name —
+  `myc.org.au/2026-winter-twilight` displaying as "2026 Summer Twilight". That is
+  the right way round: the id is a key, and keys that follow the display name break
+  every reference the moment somebody fixes a typo.
 - **Roster** (`/roster.html?seriesId=…`) — tick the boats in for the season and
   set the terms each one enters on: its starting TCF, its division, and whether
   it flies a kite. A boat joining starts on 1.0 until you say otherwise; there is
