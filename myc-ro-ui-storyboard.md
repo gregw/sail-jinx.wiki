@@ -128,6 +128,12 @@ Set the **target elapsed time** (how long you want the race to take) and confirm
 the **earliest start** (the slowest boat's gun, usually 18:00). Computing the
 start times stores both, so there is nothing separate to save.
 
+Both are `HH:MM` boxes. The earliest start is a clock time and uses the browser's
+own time control. The target is a *duration* and does not: a time control renders
+in the locale's clock, and "1:30 am" is the wrong way to say ninety minutes. It
+takes `1:30`, and it also takes a plain `90`, because that is how a target gets
+said out loud.
+
 There is no course length to set — that is a judgement made on the water from the
 breeze, and the app's business is how long the race is meant to take.
 
@@ -179,12 +185,36 @@ The entrants table, with a column for each thing you need:
 - **Casual** — tick it for a boat that turned up but is not on the season roster.
   It races and is handicapped like anyone else, but it is *not* carried into next
   week's race; otherwise a boat nobody expects appears on a printed start sheet.
+  **It asks before it changes**, in both directions — it is one tick in a table of
+  tick boxes that are all harmless, and it decides who is on next week's sheet.
 - **Duty boat** — the selector above the table. Gets AVG and is scored on
   average points; its own times are ignored.
 
 Sort by clicking a header (shift-click to add a second key), or drag rows into
-whatever order you want to watch them in. **Hide non-starters** and **Hide
-finished** shrink the table as the race resolves.
+whatever order you want to watch them in.
+
+The tick boxes under the heading shrink the table as the race resolves: **Hide
+non-starters**, **Hide finished**, **Hide design** and **Hide NOW** (the last two
+on by default — the design is reference material and the NOW buttons only matter
+while boats are actually crossing). They are remembered for as long as the browser
+tab is open, so printing a start sheet and coming back does not reset them.
+
+### The NOW log
+
+Every NOW click is also written to a list under the table — the time, and what it
+was captured for. It is a scratchpad for the night: it lives in the browser tab
+and never reaches the store.
+
+It exists for the mistake that actually happens, which is stamping the right time
+against the wrong boat. **Drag an entry onto any time box** and that box takes the
+time. Whatever the box held is pushed back into the log rather than lost, labelled
+with where it came from, so it can be dragged onto the boat it really belonged to.
+
+**Clear** empties the log after confirming. The boats' own captured times are not
+touched — only the list.
+
+The log is hidden along with the NOW buttons by **Hide NOW**, and on a locked race,
+where there is nothing left to capture.
 
 Anything typed is mirrored into the browser tab's storage as you go, so a stray
 reload does not cost the finish times — the page says so when it restores them.
@@ -215,7 +245,9 @@ entrant.
 
 **Process handicaps** runs the algorithm, saves the adjustments, and seeds the
 *next* race's entrants at their new TCFs — one step. Any unsaved times are
-written first, so the stored handicaps were computed from the times on disk.
+written first, so the stored handicaps were computed from the times on disk. What
+it did is reported in the notice box at the top of the page. **Finish sheet ▸**
+sits beside it.
 
 From that moment the race is **locked**: times and TCFs stop being editable,
 because changing them would make the saved adjustments — and the next race's
