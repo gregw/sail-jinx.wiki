@@ -252,7 +252,7 @@ raceDuration = median over participating finishers of elapsed_i
 
 Three things are deliberately not in that sample:
 
-- **Casuals** — boats that raced but were not seeded. They take no part in the handicap at all (see §6.2).
+- **Casuals** — boats that raced but are not in the series. Handicapped, but in a race of their own: see §6.5.
 - **DNC, DNS, DSQ** — seeded, but with no time of their own. Frozen, and out of the placings and the giveback too.
 - **DNF and RET** — in the giveback, but out of the median unless `dnfInRaceDuration` is on. Their elapsed time is an allowance (`slowest finisher + dnfAllowance`), not a measurement, and a stormy night is exactly when there are enough of them to drag the median up.
 
@@ -269,7 +269,7 @@ perHour:  penalty_i = penaltyList[rank - 1] × raceDuration / 60
 P = sum of the penalties actually awarded
 ```
 
-`rank` is the boat's position **among participating finishers**, not its place on the water. An unseeded boat is not in this race's handicap, so it does not occupy a rung: if a casual finishes first, the first seeded boat home still pays the first penalty. The official place is still reported for display.
+`rank` is the boat's position **among participating finishers**, not its place on the water. The official place is still reported for display.
 
 There is no cap on the list relative to fleet size: with three boats and `[5, 4, 3, 2, 1]`, only the first three terms apply.
 
@@ -298,7 +298,26 @@ net_i = penalty_i − reward_i
 
 A positive `net` means the boat gives time back — its TCF rises and it starts later next week. A negative `net` means it is owed time.
 
-### 6.5 Worked example — the default variant, C
+### 6.5 Casuals: two passes
+
+A casual sailed, so its own handicap should move — it will be rated more honestly the next time it turns up. But it is not in the series, and one boat appearing for one night must not change what the season's regulars are rated at.
+
+So the algorithm runs **twice** over the same race:
+
+| Pass | Fleet | Whose answer it is |
+|---|---|---|
+| 1 | series entrants only | every series entrant |
+| 2 | everybody, casuals included | the casuals only |
+
+Each pass is an ordinary, complete run of §6.1–§6.4 and §7 over the fleet it is given. Nothing is blended: a boat's numbers come from exactly one pass.
+
+**When a casual wins, the top penalty is awarded twice** — once to the casual, which won the race it sailed, and once to the first series boat home, which won its series race. Neither is being over-charged. They are being charged in two different races, which is the point.
+
+The two passes also mean a casual's elapsed time never reaches the series fleet's `raceDuration`, so under `perHour` it cannot even change the *size* of their penalties.
+
+**The merged answer does not conserve, and must not be made to.** Each pass redistributes its own pool in full, so `Σ net = 0` still holds across the series entrants. But the casuals' numbers come from a race the series boats were not scored on, so the totals do not add up across the two. Making them add up would mean feeding the casual's residue back into the series fleet — the exact thing the two passes exist to prevent.
+
+### 6.6 Worked example — the default variant, C
 
 Seven finishers at 85, 90, 95, 100, 105, 110, 115 minutes, plus one DNF, all on TCF 1.0. Penalties `[5, 4, 3, 2, 1]`.
 
@@ -365,12 +384,13 @@ A positive `Δsᵢ` (penalty) increases the TCF, which pushes the boat's start t
 2. **Race.** Run it. Record finish times. Mark DNF / RET / DSQ / DNC as appropriate.
 
 3. **Post-race.**
-   a. Drop the casuals — they raced, but take no part in the handicap. Freeze DSQ, DNC and DNS. Assign effective elapsed times to the rest: finishers their actual time, DNF / RET the slowest finisher's time plus `dnfAllowance`.
+   a. Freeze DSQ, DNC and DNS. Assign effective elapsed times to the rest: finishers their actual time, DNF / RET the slowest finisher's time plus `dnfAllowance`.
    b. Compute `raceDuration`, the median of the participating finishers' actual elapsed times (§6.1).
    c. Apply penalties by rank among participating finishers, scaled by `raceDuration` under `perHour` (§6.2). Sum them into the pool `P`.
    d. Give `P` back over every participant, evenly at γ = 0 or weighted by `elapsed^γ` (§6.3).
    e. For each boat, `net = penalty − reward`, and convert to `new_TCF` against `raceDuration × TCF_med` (§7.2).
-   f. Save new TCFs as input for the next race.
+   f. If any casuals raced, run steps b–e a second time over the whole fleet and take **only the casuals'** numbers from it (§6.5). The series entrants keep the answer from the first run.
+   g. Save new TCFs as input for the next race.
 
 ### 8.1 Per-race handicap history (`data/store/entrants/{raceId}.json`)
 
@@ -439,7 +459,7 @@ algorithm:
   earliestStart:       "18:00"
 ```
 
-`DNF`/`RET` are scored at `slowest_finisher + dnfAllowance`; `DNC`, `DNS` and `DSQ` freeze the TCF; casuals are left out of the handicap entirely.
+`DNF`/`RET` are scored at `slowest_finisher + dnfAllowance`; `DNC`, `DNS` and `DSQ` freeze the TCF; casuals are handicapped on a second pass that leaves the series entrants alone (§6.5).
 
 All values revisable after the first season's data.
 
