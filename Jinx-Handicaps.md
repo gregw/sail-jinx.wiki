@@ -57,10 +57,10 @@ For each race the Handicapper provides:
 |---|---|---|
 | `variant` | `C` | Shorthand for the two knobs below. Optional; an explicit knob beats the variant it contradicts, with a warning. |
 | `penaltyScaling` | `perHour` | `perHour` reads `penaltyList` as a rate and multiplies by the measured race duration; `fixed` takes the figures as they stand. |
-| `givebackGamma` | `0.0` | How the pool comes back. `0.0` even, `1.0` weighted by elapsed time. Continuous — anything between is legal. |
+| `givebackGamma` | `0.0` | How the pool comes back. `0.0` even, `1.0` shared by how far behind the leader each boat finished. Continuous — anything between is a real blend. |
 | `penaltyList` | `[5, 4, 3, 2, 1]` | Time penalties for 1st, 2nd, 3rd… place. **Minutes per hour of racing** under the default `perHour`; plain minutes under `fixed`. |
-| `dnfAllowance` | `5 minutes` | Added to the longest finisher's elapsed time to produce an effective elapsed time for DNF and RET boats. |
-| `dnfInRaceDuration` | `false` | Whether those DNF/RET times join the median that sets the measured duration. Off by default: a stormy night is when retirements cluster, and their times are an allowance rather than a measurement. |
+| `dnfAllowance` | `1 minute` | How far past the last finisher a DNF or RET boat is scored — both in elapsed time and in the finish gap the giveback shares by. One minute rather than five because of that second use: see §6.3.1. |
+| `dnfInRaceDuration` | `false` | Whether DNF times join the median that sets the measured duration. Off by default: a hard night is when boats run out of time, and their times are an allowance rather than a measurement. |
 | `defaultRaceDuration` | `90 minutes` | The fallback **pre-race** target, used only to publish start times when a race does not carry its own. Never reaches the handicap arithmetic. Accepts the old name `idealRaceDuration`. |
 
 **The four variants are two knobs, not four algorithms.**
@@ -114,11 +114,14 @@ Before allocating adjustments, assign an effective elapsed time to every partici
 | Status | Effective elapsed time |
 |---|---|
 | **Finished** | `handicap_elapsed_time` per §5.1. |
-| **DNF / RET** | Elapsed time of the slowest finisher plus `dnfAllowance`. |
+| **DNF** | Elapsed time of the slowest finisher plus `dnfAllowance`. |
+| **RET** | Frozen. TCF unchanged, no penalty, no share of the pool. |
 | **DSQ** | Excluded from adjustments. TCF does not change. |
 | **DNC** | Did not come. Excluded entirely. TCF does not change. |
 
-Multiple DNF / RET boats share the same effective elapsed time and therefore receive equal rewards from the pool.
+Multiple DNF boats share the same effective elapsed time and therefore receive equal rewards from the pool.
+
+**DNF and RET are not the same thing.** A boat that is **DNF** was still racing when the race ended: it ran out of time, and that is a statement about its speed, so its handicap eases. A boat that **retired** stopped for a reason of its own — gear broke, someone was hurt, they had to be somewhere — and none of that says anything about how fast it is. Easing its handicap for that would reward a bad night with a better start, and a boat that retired often would ratchet its way down the fleet without ever sailing a race. So RET sits with DSQ, DNC and DNS: frozen, and out of the arithmetic entirely.
 
 A boat that has a recorded finish counts as **Finished** for handicap purposes, regardless of whether an actual start time was captured. The race officer's start sheet is captured for the on-water start-line work, not for the handicapper — when it's missing the handicap engine still runs.
 
@@ -254,7 +257,8 @@ Three things are deliberately not in that sample:
 
 - **Casuals** — boats that raced but are not in the series. Handicapped, but in a race of their own: see §6.5.
 - **DNC, DNS, DSQ** — seeded, but with no time of their own. Frozen, and out of the placings and the giveback too.
-- **DNF and RET** — in the giveback, but out of the median unless `dnfInRaceDuration` is on. Their elapsed time is an allowance (`slowest finisher + dnfAllowance`), not a measurement, and a stormy night is exactly when there are enough of them to drag the median up.
+- **DNF** — in the giveback, but out of the median unless `dnfInRaceDuration` is on. Its elapsed time is an allowance (`slowest finisher + dnfAllowance`), not a measurement, and a hard night is exactly when there are enough of them to drag the median up. Its **gap** is set the same way, `last finisher's gap + dnfAllowance`, which draws the largest single share of the pool — see §6.3.1.
+- **RET** — out of everything, like DSQ. A retirement says nothing about the boat's speed (§5).
 
 `raceDuration` is **not** `t_target`. The target is the pre-race estimate used to publish start times (§4); this is what the fleet actually did. The same `raceDuration` scales the penalties here *and* anchors the TCF conversion in §7, and that identity is what makes the default variant duration-independent — see §7.3.
 
@@ -275,18 +279,47 @@ There is no cap on the list relative to fleet size: with three boats and `[5, 4,
 
 ### 6.3 Giving the pool back
 
-The whole pool goes back to every participant — the finishers who paid into it and the DNF/RET boats who did not. How it is split is the second knob:
+The whole pool goes back to every participant — the finishers who paid into it and the DNF boats who did not. How it is split is the second knob, and what it is split by is each boat's **finish gap**: how far behind the first boat home it crossed.
 
 ```
-γ = 0:   reward_i = P / N                                  (even)
-γ > 0:   reward_i = P × elapsed_i^γ / Σ_j elapsed_j^γ      (elapsed-weighted)
+gap_i    = correctedFinish_i − min_j(correctedFinish_j)     (≥ 0, and 0 for the leader)
+
+w_i      = (1 − γ) × mean(gap) + γ × gap_i
+reward_i = P × w_i / Σ_j w_j
 ```
 
-`N` is the number of participants. At γ = 0 every boat that turned up and raced gets the same credit for being there. At γ = 1 a boat that spent longer on the course draws a larger share. In between is a blend, and legal.
+At γ = 0 every weight is the same and the pool splits evenly — every boat that turned up and raced gets the same credit for being there. At γ = 1 the weight *is* the gap: the first boat home gets nothing back, and a boat ten minutes behind gets exactly twice one five minutes behind. In between is a genuine blend.
 
-The even case is computed directly rather than as `elapsed^0`. They agree mathematically, but only while every elapsed time is positive, and a boat credited with zero elapsed would leave `0^0` deciding the fleet's handicaps.
+The gap is measured from the **corrected** finish — the head start of an early starter given back, and the OCS penalty deliberately not included. Using the scored finish would enlarge an OCS boat's gap by the five-minute penalty, handing it a *larger* share of the pool and easing its handicap: the infringement would pay.
 
-**There is no winner anchor, and there must not be one.** Earlier drafts of this document described a `winner_factor` and weights based on each boat's *gap from the winner*. That was never implemented, and it is wrong for a pursuit race: the boat in first place is the **slowest** in elapsed terms — it was given the biggest head start — so a gap-from-the-winner formula inverts the intent and piles the pool onto a single boat. Weighting by a boat's own elapsed time works for pursuit and scratch alike, because in both the front of the fleet has the smallest elapsed and so the smallest share.
+**Why a blend and not an exponent.** The obvious `gap_i^γ` has a cliff at the origin. `0^γ` is zero for every γ above zero, so the leader would fall from a full even share to nothing the instant the dial left 0, and an intermediate γ would not be intermediate at all. The linear blend agrees with the exponent at both ends and moves smoothly between them, which is what the knob is documented to do.
+
+**Why not elapsed time.** Earlier versions weighted by `elapsed_i^γ`. In a pursuit race that is close to meaningless. Substituting §4's start times back gives
+
+```
+elapsed_i  =  gap_i  +  τ_i  −  late_i  +  constant
+```
+
+and `τ_i = t_target × TCF_med / TCF_i` depends only on the boat's rating. Across a typical fleet τ spreads *further* than a night's finishing does, so the rating term dominated the performance term: γ = 1 was barely distinguishable from the even split it was meant to contrast with, and what difference it made favoured low-rated boats whatever they did on the water. Subtracting the leader's finish removes the τ term exactly.
+
+**On anchoring at the leader.** An earlier draft of this document described a `winner_factor` and weights based on each boat's gap from the winner *in elapsed terms*, and this section used to forbid any winner anchor on that basis. The objection was sound for that formula: `elapsed_i − elapsed_winner` goes **negative** whenever a slow-rated boat wins, because it was on the water longest. A **finish** gap cannot — the first boat home is the minimum by definition, so every gap is ≥ 0. The two are different quantities and only one of them is well defined.
+
+**When every gap is zero** — a dead heat, or a single finisher — there is nothing to share by and the pool splits evenly. That is the answer rather than a fallback from an error: boats that cannot be separated should not be separated.
+
+#### 6.3.1 Retirements draw the largest share
+
+A boat that ran out of time is scored at the last finisher plus `dnfAllowance`, in gap terms exactly as in elapsed terms — so it draws the largest single share of the pool. That is intended: a boat that could not get round in the time is the one whose handicap should ease most.
+
+`dnfAllowance` is **one minute**. The knob does two jobs on very different scales: against a 90-minute elapsed time five minutes is a nudge, while against the *gap* it competes with the whole fleet's spread. At MYC's fleet size the choice barely matters —
+
+| fleet | allowance | DNF's share of the pool | vs the last boat home |
+|---|---|---|---|
+| 25 boats over 20 min | 1 min | 7.7% | 1.05× |
+| 25 boats over 20 min | 5 min | 9.1% | 1.25× |
+| 5 boats over 10 min | 1 min | 30.6% | 1.10× |
+| 5 boats over 10 min | 5 min | 37.5% | 1.50× |
+
+— because a real fleet has twenty-odd boats to spread the pool across. It is the small-fleet case where five minutes ran away, and one minute is the setting that behaves in both.
 
 ### 6.4 Net adjustment
 
@@ -384,10 +417,10 @@ A positive `Δsᵢ` (penalty) increases the TCF, which pushes the boat's start t
 2. **Race.** Run it. Record finish times. Mark DNF / RET / DSQ / DNC as appropriate.
 
 3. **Post-race.**
-   a. Freeze DSQ, DNC and DNS. Assign effective elapsed times to the rest: finishers their actual time, DNF / RET the slowest finisher's time plus `dnfAllowance`.
+   a. Freeze DSQ, DNC, DNS **and RET**. Assign effective elapsed times to the rest: finishers their actual time, DNF the slowest finisher's time plus `dnfAllowance`.
    b. Compute `raceDuration`, the median of the participating finishers' actual elapsed times (§6.1).
    c. Apply penalties by rank among participating finishers, scaled by `raceDuration` under `perHour` (§6.2). Sum them into the pool `P`.
-   d. Give `P` back over every participant, evenly at γ = 0 or weighted by `elapsed^γ` (§6.3).
+   d. Give `P` back over every participant, evenly at γ = 0 or by the finish gap at γ = 1, blended in between (§6.3).
    e. For each boat, `net = penalty − reward`, and convert to `new_TCF` against `raceDuration × TCF_med` (§7.2).
    f. If any casuals raced, run steps b–e a second time over the whole fleet and take **only the casuals'** numbers from it (§6.5). The series entrants keep the answer from the first run.
    g. Save new TCFs as input for the next race.
@@ -430,7 +463,9 @@ race's handicaps, a lie. Unlocking deletes it. There is no stored status field.
 
 **Disqualification.** TCF freezes. DSQ is its own consequence.
 
-**Tuning `givebackGamma`.** This is the knob for how much the back of the fleet is favoured. At 0 the pool is shared evenly and the giveback rewards turning up. Raise it towards 1 and boats that spent longer on the course draw more, which flatters the slow end of the fleet; it is a continuous dial, so 0.3 is a real setting and not a broken variant.
+**Tuning `givebackGamma`.** This is the knob for how sharply performance is rewarded. At 0 the pool is shared evenly and the giveback simply rewards turning up. Raise it towards 1 and the share follows how far behind the leader a boat finished, until at 1 the winner gets nothing back and pays its penalty in full. It is a continuous dial, so 0.3 is a real setting and not a broken variant.
+
+Two things to watch as you raise it. The winner's net grows sharply — on a five-boat fleet with `[5,4,3,2,1]` it goes from +2:00 at γ = 0 to +5:00 at γ = 1 — so consider softening `penaltyList` rather than leaving both at their maximum. And as the fleet's handicaps converge the gaps shrink towards the resolution of hand-taken finish times, so a boat's share starts to turn on a few seconds; that is an argument for a middle setting rather than 1.
 
 **Tuning `penaltyScaling`.** `perHour` makes the correction the same size whatever the night's course; `fixed` makes a long race a gentler one. Choose `fixed` only if the club actively wants a long race to count for less.
 
@@ -450,16 +485,16 @@ Defaults proposed for first-season trial:
 algorithm:
   variant:             C                  # A|B|C|D — shorthand for the two knobs below
   penaltyScaling:      perHour            # perHour | fixed
-  givebackGamma:       0.0                # 0.0 even .. 1.0 elapsed-weighted
+  givebackGamma:       0.0                # 0.0 even .. 1.0 by gap behind the leader
 
   penaltyList:         [5, 4, 3, 2, 1]    # per hour of racing, under perHour
-  dnfAllowance:        5                  # minutes added to slowest finisher for DNF/RET
+  dnfAllowance:        1                  # minutes past the last finisher, for DNF
   dnfInRaceDuration:   false              # keep retirements out of the measured median
   defaultRaceDuration: 90                 # pre-race target only; never the arithmetic
   earliestStart:       "18:00"
 ```
 
-`DNF`/`RET` are scored at `slowest_finisher + dnfAllowance`; `DNC`, `DNS` and `DSQ` freeze the TCF; casuals are handicapped on a second pass that leaves the series entrants alone (§6.5).
+`DNF` is scored at `slowest_finisher + dnfAllowance`; `RET`, `DNC`, `DNS` and `DSQ` all freeze the TCF; casuals are handicapped on a second pass that leaves the series entrants alone (§6.5).
 
 All values revisable after the first season's data.
 

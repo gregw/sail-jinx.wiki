@@ -66,6 +66,9 @@ algorithm and spinnaker policy alongside its race and roster counts. From there:
   set the terms each one enters on: its starting TCF, its division, and whether
   it flies a kite. A boat joining starts on 1.0 until you say otherwise; there is
   no "the boat's TCF" to inherit, because a handicap belongs to the entry.
+  **Removing a boat from the season is unticking it and saving.** A retired boat
+  already on a roster stays listed rather than vanishing, so it can be seen and
+  taken off deliberately.
 - **Handicap settings** — per-series overrides of the algorithm parameters
   (penalties, ideal duration, DNF allowance, earliest start, sunset cap).
   Falls back to the club defaults in `config.yaml`; "Restore defaults" puts them
@@ -156,7 +159,10 @@ home by sundown. If sunset falls before the earliest start, it refuses rather th
 capping to nothing — move the start earlier, or turn the limit off.
 
 **Compute start times** produces the stagger (wiki §4) — slowest boat on the
-earliest start, everyone else behind by their handicap. It is stored, not
+earliest start, everyone else behind by their handicap. Every gun lands on a whole
+minute, rounded to the **nearest** one: an offset of 4 minutes 31 seconds is a
+five-minute offset, and an earliest start that somehow carries seconds is moved to
+the minute it is closest to rather than the one below it. It is stored, not
 recomputed on the fly: once the fleet has been told when it starts, editing a
 TCF must not silently move anybody's gun. Recomputing asks for confirmation.
 
@@ -195,6 +201,14 @@ The entrants table, with a column for each thing you need:
   (DNC for a boat that never came, DNF/DNS for one that came but did not finish,
   OCS for one that crossed early); the popover is for overriding that. An
   explicit RET suppresses the derived DNF.
+
+  **That one is worth getting right, because DNF and RET are handicapped
+  differently.** A boat left as **DNF** ran out of time — a statement about its
+  speed — so it draws the largest share of the pool and its handicap eases. A boat
+  marked **RET** stopped for a reason of its own, which says nothing about how fast
+  it is, so its handicap is frozen and it takes no part in the arithmetic. If a boat
+  broke down or went home, say so with RET; leaving it as DNF hands it an easier
+  start next week for a broken halyard.
 - **Casual** — tick it for a boat that turned up but is not on the season roster.
   It races and is handicapped like anyone else, but it is *not* carried into next
   week's race; otherwise a boat nobody expects appears on a printed start sheet.
@@ -203,18 +217,46 @@ The entrants table, with a column for each thing you need:
 - **Duty boat** — the selector above the table. Gets AVG and is scored on
   average points; its own times are ignored.
 
+**Allow remove** is the last tick box, and it is off every time the page loads —
+unlike the four filters, it is not remembered, because taking a boat out of a race
+is a repair rather than a way of looking at one. Ticking it adds a small ✕ to each
+row.
+
+It is for a boat **entered by mistake**: added twice, or added to the wrong race.
+It is *not* how you record a boat that did not turn up — that boat stays in with
+its Came box unticked, which is what scores it DNC and keeps it in the series. The
+confirmation says so, because the two are easy to confuse and only one of them is
+undone by ticking a box.
+
+Removing takes the boat's times with it, drops it from the running order, and
+clears it as duty boat if it was one. It is an ordinary edit until you **Save** —
+Reset puts it back. Once the results are processed the ✕ is gone entirely: unlock
+the results first, because the saved handicaps were computed with that boat in.
+
 Sort by clicking a header (shift-click to add a second key), or drag rows into
 whatever order you want to watch them in. **Empty cells always sort last**, in both
 directions: a boat with no Late is not the earliest away when the column is reversed,
 it simply has not started.
 
+Dragging a row while the table is sorted **keeps the order you are looking at** and
+moves only the boat you dragged. The sort is frozen into a manual order first, and
+the drag is applied on top of it — so one drag moves one boat, rather than dropping
+the table back into some earlier arrangement. Boats the filters are hiding keep
+their place in that order too, so turning a filter off does not send them to the
+bottom.
+
 The tick boxes under the heading shrink the table as the race resolves: **Hide
 didn't come**, **Hide finished**, **Hide details** and **Hide NOW** (the last two
 on by default). *Details* is design, corrected finish and scored elapsed — the
 columns that are reference rather than capture; *NOW* is the buttons and their log,
-which only matter while boats are actually crossing. They are remembered for as
-long as the browser tab is open, so printing a start sheet and coming back does not
-reset them.
+which only matter while boats are actually crossing.
+
+They are remembered **against the race**, for as long as the browser tab is open.
+Printing a start sheet and coming back does not reset them — that is the same race,
+and you have already said how you want to look at it. Moving to a *different* race
+starts from the defaults again, because the settings that suited a finished race are
+rarely the ones the next race wants, and a filter that follows you silently is one
+you forget is on.
 
 The columns run: sail number, boat, design, casual, spin, TCF, allocated start,
 came, then each **NOW button immediately before the box it fills** — start, late,
@@ -255,18 +297,39 @@ reload does not cost the finish times — the page says so when it restores them
 **Finish sheet ▸** opens the printable report:
 
 ```
-Pl   Sail#    Boat             Finish      Corrected   Flags
- 1   AUS9     Quick Silver     19:44:20    19:44:20
- 2   5678     Mid Fleet        19:45:02    19:45:02
- 3   A123     Slow Poke        19:46:10    19:46:15    OCS
- —   MYC12    Meridian                                 DNF
+Finished  Sail#  Boat           Corrected  Late    Start  Scored     Elapsed  Flags
+Place                           Finish             Place  Elapsed    Place
+   1      AUS9   Quick Silver   19:44:20   +0:25     4    01:29:20      1
+   2      5678   Mid Fleet      19:45:02   +0:12     3    01:38:02      2
+   3      A123   Slow Poke      19:46:10    0:00     1    01:46:10      4
+   4      MYC7   Jumpy          19:45:50   -0:10     —    01:40:50      3     OCS
+   —      MYC9   Gave Up                   +0:03     2                 —     DNF
 ```
 
-`Corrected` is the finish with any head start from crossing early given back —
-**and nothing else**. The 5-minute OCS penalty is not in that number; it is
-implied by the flag beside it and applied when the results are entered. See
-wiki §5.1 — this is deliberate and is not the same as the internal *scored*
-finish that decides the places.
+The actual finish time is not on the sheet — only the corrected one, which is the
+number that gets transcribed.
+
+**The columns sort.** Click a heading for finish order, sail number, boat name, either
+of the times, or any of the three places; click again to reverse, and a third time to
+come back to finish order, which is the result and what prints by default. Boats with
+nothing in the column — no place, no time, no start — sort to the bottom either way,
+which is also what keeps the non-finishers below the fleet without a separate list.
+
+`Corrected Finish` is the finish with any head start from crossing early given back
+— **and nothing else**. The 5-minute OCS penalty is not in it; it is implied by the
+flag beside it and applied when the results are entered. See wiki §5.1.
+
+`Scored Elapsed` is the other side of that split: time from the boat's own gun with
+the penalty **included**. Jumpy above shows both — a corrected finish of 19:45:50
+that gives back the ten seconds it stole, and a scored elapsed five minutes longer
+than the sailing took. `Elapsed Place` ranks that scored elapsed, shortest first, so
+the penalty counts there and not in the transcribed column.
+
+`Start Place` ranks the starts: on the gun is best, then progressively later. Two
+boats are deliberately unranked — one that crossed **early**, because that is a
+penalty rather than the best possible start, and one whose start was **never
+timed**, because the elapsed time falls back to the allocated gun and would
+otherwise show a confident `0:00` for a boat nobody watched.
 
 Non-finishers are listed below the placed boats so the transcriber sees every
 entrant.
