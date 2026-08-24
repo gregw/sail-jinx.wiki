@@ -336,7 +336,7 @@ entrant.
 
 ### 5. Handicaps
 
-**Process handicaps** runs the algorithm, saves the adjustments, and seeds the
+**Process Results** runs the algorithm, saves the adjustments, and seeds the
 *next* race's entrants at their new TCFs — one step. Any unsaved times are
 written first, so the stored handicaps were computed from the times on disk.
 **Finish sheet ▸** sits beside it.
