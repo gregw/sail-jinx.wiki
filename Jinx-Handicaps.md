@@ -10,9 +10,9 @@ time correction factor applied to the results.
 
 After each race, a boat's handicap is adjusted to achieve the effect on their next starting time as follows:
 
- - **Top finishers receive fixed time penalties** by place. For example: 5 minutes for first, 4 for second, 3 for third, 2 for fourth, 1 for fifth. This is added to their next start time.
+ - **Top finishers receive fixed time penalties** by place. For example: 5 minutes for first, 4 for second, 3 for third, 2 for fourth, 1 for fifth. The penalty may be absolute, or per hour of race duration — see `penaltyScaling` in §3. This is added to their next start time.
 
- - **The penalty pool is redistributed across the rest of the fleet**, weighted by each boat's gap from the winner (close-behind boats get tiny shares; the back of the fleet gets the most). The winner's own share of the pool depends on race length: it ramps from half of an even share (short race) down to zero (race at or over the ideal length) — the long race itself has already absorbed the penalty, so no give-back is needed.
+ - **The penalty pool is redistributed across the starters**, totalling the penalties given. How it is shared is `givebackGamma`: evenly, or weighted by how far behind the first boat home each one finished, or anywhere between. Under the default the winner draws nothing back — its gap is zero by definition — so it pays its penalty in full.
 
  - **Fleet adjusted for the earliest starter** so that the slowest boat starts exactly on the earliest allowed start time.
 
