@@ -16,12 +16,10 @@ whoever crosses the finish line first wins. No time correction is applied to the
 
 After each race, each boat's handicap is adjusted to change its next start time:
 
-- **Top five pay:** 5, 4, 3, 2, 1 minutes added to next week's start.
-- **The back of the fleet gets it back:** one minute each, DNFs first, then the last
-  boat home, working forwards.
-- **On a thin night, the leftovers go to those who stayed home:** if too few boats came
-  to take every minute, the rest is shared evenly, as a few seconds each, among the
-  boats that didn't come.
+- Top five finishes have 5, 4, 3, 2, 1 minutes added to the next race's start time.
+- The total penalty time is given back to the fleet: DNFs, then tail enders, then
+  others.
+- The fleet is adjusted for the earliest starter and sunset.
 
 ---
 
