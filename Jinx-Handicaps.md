@@ -107,13 +107,16 @@ are refused rather than computed.
 |---|---|---|
 | **Finished** | has a finish time | a minute, from the back forwards — nothing in a penalty place |
 | **DNF** | started, did not finish | a minute, before any finisher |
-| **DNC** | did not come; also the **duty boat** (AVG) | an even share of whatever the racers could not take |
-| **RET**, **DSQ**, **DNS**, **ABN** | set by the race officer (DNS also from the times) | nothing — frozen, TCF unchanged |
+| **AVG** | the **duty boat** | up to a minute of what the racers could not take |
+| **DNS**, **RET** | came and did not start (set by the race officer, or from the times), or retired | up to a minute of what the duty boat left |
+| **DNC** | did not come | an even share of whatever is still left |
+| **DSQ**, **ABN** | set by the race officer | nothing — frozen, TCF unchanged |
 
 **DNF and RET are different.** A DNF was still racing when the race ended: it ran out of
 time, which is about its speed, so its handicap eases. A boat that **retired** stopped
 for its own reasons — gear, injury, somewhere to be — which says nothing about its
-speed, so it is frozen. Easing it would reward a bad night with a better start.
+speed, so it is not served with the DNFs. It was there, though, so it is scored exactly
+as a DNS.
 
 A boat with a finish time counts as finished even if its start was not timed.
 
@@ -173,8 +176,8 @@ Series points are **not** computed here.
 ### 6.1 Who is in the arithmetic
 
 - **Finishers** — may pay a penalty (§6.2) and get a minute back (§6.3).
-- **DNF** and **DNC** — pay nothing, may get time back.
-- **RET, DSQ, DNS, ABN** — frozen; out of the placings and the giveback.
+- **DNF**, **AVG**, **DNS**, **RET** and **DNC** — pay nothing, may get time back.
+- **DSQ, ABN** — frozen; out of the placings and the giveback.
 - **Casuals** — handicapped in a second pass (§6.5).
 
 Nothing is measured against the fleet's median time.
@@ -199,7 +202,9 @@ The `P` minutes come back **one minute per boat**, in this order, until they run
 
 Then, if minutes are left:
 
-3. they are shared **evenly among the boats that stayed home** (DNC).
+3. the duty boat (AVG) gets up to a minute;
+4. each boat that came and did not start (DNS) or retired (RET) gets up to a minute;
+5. what is still left is shared **evenly among the boats that stayed home** (DNC).
 
 A big night therefore reads `+5 +4 +3 +2 +1, 0 … 0, −1 … −1`: the ladder, then the middle
 of the fleet left alone, then a minute back for each boat at the back.
@@ -218,21 +223,79 @@ Why it is shaped like this:
   back, and finishing last of five was the best handicap outcome available. Now the
   racers take at most a minute each and the rest goes to the fleet that did not have to
   be beaten.
+- **The duty boat and the non-starters before the boats at home.** They were there:
+  the duty boat was running the race, and a DNS or RET turned up and did not get round.
+  All
+  are capped at a minute, like the racers, so a thin night does not hand them more than
+  a boat that sailed it.
 
 #### 6.3.1 The edges
 
 - **More DNFs than minutes** — they share `P` evenly; nobody else gets anything.
+- **Fewer minutes than duty boats, or than DNSs and RETs** — that group shares what is left
+  evenly; nobody behind it gets anything.
 - **Minutes left over** — shared evenly by the DNCs, typically a few seconds each. A DNC
   gets more than a minute only if the ladder is too big for the series (§9).
 - **Minutes left over and nobody stayed home** — they are **discarded**. That needs the
-  whole entry list out and most of it retired, so it should not happen.
+  whole entry list out and too few of it behind the ladder, so it should not happen.
 
 #### 6.3.2 Nobody may receive
 
-If every boat that raced is on the penalty ladder, and there is no DNF and nobody
-stayed home, **nothing is charged**, and every handicap stays where it was. That happens
+If every boat that raced is on the penalty ladder, and there is no DNF, no duty boat,
+no DNS or RET and nobody stayed home, **nothing is charged**, and every handicap stays
+where it was. That happens
 only when the fleet is no bigger than the ladder; the fix is a shorter `penaltyList`
 (§9).
+
+#### 6.3.3 A thirty-boat fleet
+
+How the minutes come back on six different nights for a thirty-boat entry list on the
+5, 4, 3, 2, 1 ladder. One boat is the duty boat (AVG) every night; "come" counts the
+boats on the water besides it, including any DNS and RET. The first five rows set up
+the night; the boats that finished are the rest. Below them is one row per boat, finishers
+in finishing order and then the others in the order they are served, each with its net
+adjustment in minutes — positive is a penalty, negative is time back.
+
+| #Came      | 29 | 25 | 20 | 20 | 19 | 9 |
+|----------|---:|---:|---:|---:|---:|---:|
+| **#DNC** | 0 | 4 | 9 | 9 | 10 | 20 |
+| **#AVG** | 1 | 1 | 1 | 1 | 1 | 1 |
+| **#DNS** | 0 | 0 | 0 | 2 | 0 | 1 |
+| **#RET** | 0 | 0 | 0 | 0 | 0 | 1 |
+| **#DNF** | 0 | 2 | 0 | 16 | 0 | 1 |
+| 1        | +5 | +5 | +5 | +5 | +5 | +5 |
+| 2        | +4 | +4 | +4 | +4 | +4 | +4 |
+| 3        | +3 | +3 | +3 | −0.56 DNF | +3 | +3 |
+| 4        | +2 | +2 | +2 | −0.56 DNF | +2 | +2 |
+| 5        | +1 | +1 | +1 | −0.56 DNF | +1 | +1 |
+| 6        | 0 | 0 | −1 | −0.56 DNF | −1 | −1 |
+| 7        | 0 | 0 | −1 | −0.56 DNF | −1 | −1 DNF |
+| 8        | 0 | 0 | −1 | −0.56 DNF | −1 | −1 AVG |
+| 9        | 0 | 0 | −1 | −0.56 DNF | −1 | −1 DNS |
+| 10       | 0 | 0 | −1 | −0.56 DNF | −1 | −1 RET |
+| 11       | 0 | −1 | −1 | −0.56 DNF | −1 | −0.5 DNC |
+| 12       | 0 | −1 | −1 | −0.56 DNF | −1 | −0.5 DNC |
+| 13       | 0 | −1 | −1 | −0.56 DNF | −1 | −0.5 DNC |
+| 14       | 0 | −1 | −1 | −0.56 DNF | −1 | −0.5 DNC |
+| 15       | −1 | −1 | −1 | −0.56 DNF | −1 | −0.5 DNC |
+| 16       | −1 | −1 | −1 | −0.56 DNF | −1 | −0.5 DNC |
+| 17       | −1 | −1 | −1 | −0.56 DNF | −1 | −0.5 DNC |
+| 18       | −1 | −1 | −1 | −0.56 DNF | −1 | −0.5 DNC |
+| 19       | −1 | −1 | −1 | 0 AVG | −1 | −0.5 DNC |
+| 20       | −1 | −1 | −1 | 0 DNS | −1 AVG | −0.5 DNC |
+| 21       | −1 | −1 | 0 AVG | 0 DNS | 0 DNC | −0.5 DNC |
+| 22       | −1 | −1 | 0 DNC | 0 DNC | 0 DNC | −0.5 DNC |
+| 23       | −1 | −1 | 0 DNC | 0 DNC | 0 DNC | −0.5 DNC |
+| 24       | −1 | −1 DNF | 0 DNC | 0 DNC | 0 DNC | −0.5 DNC |
+| 25       | −1 | −1 DNF | 0 DNC | 0 DNC | 0 DNC | −0.5 DNC |
+| 26       | −1 | 0 AVG | 0 DNC | 0 DNC | 0 DNC | −0.5 DNC |
+| 27       | −1 | 0 DNC | 0 DNC | 0 DNC | 0 DNC | −0.5 DNC |
+| 28       | −1 | 0 DNC | 0 DNC | 0 DNC | 0 DNC | −0.5 DNC |
+| 29       | −1 | 0 DNC | 0 DNC | 0 DNC | 0 DNC | −0.5 DNC |
+| 30       | 0 AVG | 0 DNC | 0 DNC | 0 DNC | 0 DNC | −0.5 DNC |
+
+
+`ThirtyBoatFleetTest` pins every cell of this table.
 
 ### 6.4 Net adjustment
 
@@ -307,7 +370,7 @@ a good result off a night the rest of the fleet sat out.
 new_TCFᵢ = TCFᵢ / (1 − netᵢ × TCFᵢ / (expectedDuration × TCF_med))
 ```
 
-`TCF_med` is the median TCF of the pass's finishers, DNFs and DNCs. `expectedDuration`
+`TCF_med` is the median TCF of the pass's finishers, DNFs, duty boats, DNSs, RETs and DNCs. `expectedDuration`
 is the **next race's** `t_target_elapsed`, because that is the race the new TCF is sailed
 in. Since a start is set from `τ = t_target_elapsed × TCF_med / TCF` (§4), this moves a
 boat's expected time in the next race by exactly `net` minutes while the median holds.
