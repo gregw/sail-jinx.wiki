@@ -75,8 +75,8 @@ picking one fills the rest. Boats already in the race are not suggested.
 
 | Button | Use when | Effect |
 |---|---|---|
-| **Add from register** | the register knows the boat | entered on TCF 1.0000 |
-| **Add & register** | a new boat that will probably be back | registered *and* entered on TCF 1.0000 |
+| **Add from register** | the register knows the boat | entered on the TCF its last race in this series left it, or 1.0000 if it has not raced in it |
+| **Add & register** | a new boat that will probably be back | registered *and* entered on TCF 1.0000 (or its last TCF, if the register already knew it) |
 | **One-off only** | a visitor passing through | entered for this race only — no register entry, no handicap carried forward |
 
 Edit the TCF in the table, then **Save**.
