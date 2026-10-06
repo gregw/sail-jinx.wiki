@@ -8,10 +8,11 @@ in the app for a one-line explanation; this page covers what those do not.
 ## Who can do what
 
 With sign-in off (the default), whoever is at the keyboard can do everything. With it
-on, **anyone** can read the results; a **club account** can run a race night — times,
-start sheet, processing, unlocking, TCF edits, abandoning; an **admin** can also
-manage series, races, handicap settings, the fleet register, and which boats are in a
-race. Controls you cannot use are hidden.
+on, **anyone** can read the series, the races and their results; **anyone signed in**
+can also see the boat register; a **race officer** — a club account, or someone named
+as one — can run a race night: times, start sheet, processing, unlocking, TCF edits,
+abandoning; an **admin** can also manage series, races, handicap settings, the fleet
+register, and which boats are in a race. Controls you cannot use are hidden.
 
 ---
 
