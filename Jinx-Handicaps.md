@@ -38,8 +38,9 @@ of any length, so a penalty in minutes is converted into a TCF change (§7).
 
 That conversion is measured against the **next** race's expected duration — the race the
 new TCF will be sailed in — so a boat penalised five minutes starts five minutes later
-next race, whatever length either race is. Two things blur it slightly: guns are rounded
-to the whole minute, and the fleet's median TCF can move.
+next race, whatever length either race is, and however much sunset shortens it (§7).
+Two things blur it slightly: guns are rounded to the whole minute, and the fleet's
+median TCF can move.
 
 ### 2.3 Why the minutes are given back
 
@@ -95,9 +96,23 @@ t_startᵢ = t_earliest_start + round(Δtᵢ)            to the nearest minute
 
 The slowest boat starts on `t_earliest_start`, itself rounded to the nearest minute.
 
-With `limitBySunset`, `t_target_elapsed` is first capped to the daylight between the
-earliest start and sunset; if sunset is at or before the earliest start the start times
-are refused rather than computed.
+With `limitBySunset`, `t_target_elapsed` is first capped so that the fleet is expected
+home by sunset. Every boat is expected to finish at `t_earliest_start + τ_max`, and the
+slowest boat's `τ_max` is longer than the median boat's `t_target_elapsed`, so the cap
+is on `τ_max`:
+
+```
+t_daylight       = sunset − t_earliest_start
+t_target_elapsed ≤ floor(t_daylight × TCF_min / TCF_med)
+```
+
+For example, an 18:00 start, a 19:07 sunset, a median TCF of 0.900 and a slowest boat on
+0.800 give 67 minutes of daylight, and a target of at most `floor(67 × 0.8 / 0.9)` = 59
+minutes. The slowest boat then expects 66.4 minutes, and is home at 19:06. Capping the
+target itself to 67 would have brought the fleet home at 19:15.
+
+If sunset is at or before the earliest start, or the daylight is too short to fit even
+one minute's target, the start times are refused rather than computed.
 
 ---
 
@@ -376,6 +391,15 @@ in. Since a start is set from `τ = t_target_elapsed × TCF_med / TCF` (§4), th
 boat's expected time in the next race by exactly `net` minutes while the median holds.
 Measured against this race instead, a five-minute penalty earned on a 90-minute night
 would be three and a third minutes on a 60-minute one.
+
+With `limitBySunset`, it is the next race's `t_target_elapsed` **after the sunset cap**
+(§4), worked out from that race's date and earliest start and this race's TCFs. The cap
+is not otherwise applied until the next race's start times are computed, and against the
+uncapped 90 minutes a five-minute penalty on a night capped to 59 would start only
+three and a third minutes late. This race's TCFs stand in for the new ones the cap will
+really see; a night's adjustments move the slowest-to-median ratio too little to matter.
+If the next race has no daylight at all, its uncapped target is used: computing its
+start times will refuse anyway, and the race officer must move it before then.
 
 The last race of a series has no next race and uses its own `t_target_elapsed`, falling
 back to `defaultRaceDuration`. The expected duration is used rather than what any race
