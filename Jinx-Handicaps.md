@@ -75,6 +75,7 @@ settings** form.
 | `defaultRaceDuration` | `90` | Minutes; the expected duration each new race starts with. |
 | `earliestStart` | `18:00` | The slowest boat's gun, for each new race. |
 | `limitBySunset` | `false` | Shorten the expected duration so the fleet is home by sunset. |
+| `minutesAfterSunset` | `8` | With `limitBySunset`, how long after sunset the fleet may be expected home. Twilight lasts beyond sunset; negative means home before it. |
 
 ---
 
@@ -97,22 +98,23 @@ t_startᵢ = t_earliest_start + round(Δtᵢ)            to the nearest minute
 The slowest boat starts on `t_earliest_start`, itself rounded to the nearest minute.
 
 With `limitBySunset`, `t_target_elapsed` is first capped so that the fleet is expected
-home by sunset. Every boat is expected to finish at `t_earliest_start + τ_max`, and the
+home by `minutesAfterSunset` after sunset. Every boat is expected to finish at `t_earliest_start + τ_max`, and the
 slowest boat's `τ_max` is longer than the median boat's `t_target_elapsed`, so the cap
 is on `τ_max`:
 
 ```
-t_daylight       = sunset − t_earliest_start
+t_daylight       = sunset + minutesAfterSunset − t_earliest_start
 t_target_elapsed ≤ floor(t_daylight × TCF_min / TCF_med)
 ```
 
-For example, an 18:00 start, a 19:07 sunset, a median TCF of 0.900 and a slowest boat on
-0.800 give 67 minutes of daylight, and a target of at most `floor(67 × 0.8 / 0.9)` = 59
-minutes. The slowest boat then expects 66.4 minutes, and is home at 19:06. Capping the
-target itself to 67 would have brought the fleet home at 19:15.
+For example, an 18:00 start, a 19:07 sunset and the default 8 minutes after it, a median
+TCF of 0.900 and a slowest boat on 0.800 give 75 minutes of daylight, and a target of at
+most `floor(75 × 0.8 / 0.9)` = 66 minutes. The slowest boat then expects 74.25 minutes,
+and is home at 19:14. Capping the target itself to 75 would have brought the fleet home
+at 19:24.
 
-If sunset is at or before the earliest start, or the daylight is too short to fit even
-one minute's target, the start times are refused rather than computed.
+If that allowance after sunset is at or before the earliest start, or too short to fit
+even one minute's target, the start times are refused rather than computed.
 
 ---
 
@@ -475,6 +477,7 @@ algorithm:
   defaultRaceDuration: 90                 # minutes
   earliestStart:       "18:00"
   limitBySunset:       false
+  minutesAfterSunset:  8                  # how long after sunset the fleet may finish
 ```
 
 ---
