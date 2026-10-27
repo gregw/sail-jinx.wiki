@@ -87,18 +87,26 @@ Each boat's expected elapsed time:
 τᵢ = t_target_elapsed × TCF_med / TCFᵢ
 ```
 
-where `TCF_med` is the median TCF of the boats entered. The median boat is expected to
-take `t_target_elapsed`; faster boats (higher TCF) less, slower boats more.
+where `TCF_med` is the median TCF of the **series entrants**. The median boat is expected
+to take `t_target_elapsed`; faster boats (higher TCF) less, slower boats more.
 
 ```
-Δtᵢ      = τ_max − τᵢ                               slowest boat: 0
+Δtᵢ      = τ_max − τᵢ                               slowest series boat: 0
 t_startᵢ = t_earliest_start + round(Δtᵢ)            to the nearest minute
 ```
 
-The slowest boat starts on `t_earliest_start`, itself rounded to the nearest minute.
+`τ_max` is the slowest series entrant's, and that boat starts on `t_earliest_start`,
+itself rounded to the nearest minute.
+
+**Casuals do not move a series boat's start.** Every series boat's gun is where it would
+be had the casuals stayed home, as its handicap is (§6.5). A casual is given its start
+from the same `TCF_med` and `τ_max`, so a casual slower than every series boat gets a
+negative `Δt` and **starts before `t_earliest_start`**. If there are no series entrants
+at all, the boats entered are the fleet.
 
 With `limitBySunset`, `t_target_elapsed` is first capped so that the fleet is expected
-home by `minutesAfterSunset` after sunset. Every boat is expected to finish at `t_earliest_start + τ_max`, and the
+home by `minutesAfterSunset` after sunset. `TCF_med` and `TCF_min` below are the series
+entrants', as above. A slower casual starts earlier and is expected home at the same time. Every boat is expected to finish at `t_earliest_start + τ_max`, and the
 slowest boat's `τ_max` is longer than the median boat's `t_target_elapsed`, so the cap
 is on `τ_max`:
 
@@ -333,6 +341,9 @@ must not change the series boats' handicaps. So the algorithm runs twice:
 |---|---|---|
 | 1 | series entrants only | every series entrant |
 | 2 | everybody | the casuals only |
+
+The start times follow the same rule: casuals do not affect the series boats' stagger
+(§4).
 
 Consequences: **when a casual wins, the top penalty is charged twice** — to the casual,
 and to the first series boat home, which won the series race. And the combined answer
