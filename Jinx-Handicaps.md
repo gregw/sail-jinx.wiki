@@ -217,6 +217,13 @@ P         = Σ penalty_i                           whole minutes
 `rank` is the boat's place among the finishers in this pass, so a casual that wins does
 not take a rung from the series boats (§6.5).
 
+**Tied boats share their places.** Boats on the same place share equally whatever the
+places they occupy between them would have given: the penalties, and the minutes back
+(§6.3). Two boats tied 4th take the 4th and 5th rungs, `(2 + 1) / 2`, and are charged
+1½ minutes each. Where the minutes back run out inside a tie, the minutes that reach it
+are shared by all of it: one minute left for `N` tied boats is `1/N` of a minute each.
+The pool is unchanged, so it still all comes back.
+
 ### 6.3 Giving the pool back
 
 The `P` minutes come back **one minute per boat**, in this order, until they run out:
@@ -240,7 +247,7 @@ Why it is shaped like this:
   good result costs; giving part of it straight back would make the printed 5, 4, 3, 2, 1
   a fiction.
 - **Whole minutes.** The committee asked for no sub-minute accounting. The only
-  fractions are at the edges (§6.3.1).
+  fractions are at the edges (§6.3.1) and between tied boats (§6.2).
 - **DNFs first.** A boat that could not get round in the time is the one whose handicap
   should ease soonest.
 - **The boats at home take the leftovers.** Before 2026 the pool went only to the boats
